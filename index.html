@@ -5586,6 +5586,16 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     }catch(e){ pairUp='ERR réseau'; }
     pairShow();
   }
+  function pairPopup(m,dev,name){
+    var k=dev+'|'+(name||''); if(m._pk===k) return; m._pk=k;
+    var box=document.createElement('div'); box.style.cssText='direction:rtl;text-align:center;font:700 14px system-ui,sans-serif';
+    var t=document.createElement('div'); t.textContent='🤝 '+(name||'الطرف الآخر / L\'autre personne'); box.appendChild(t);
+    var b1=document.createElement('button'); b1.type='button'; b1.className='msgBtn'; b1.textContent='🎤 صوت / Vocal';
+    b1.onclick=function(){ window.qMsgOpen(dev,name||'',true); };
+    var b2=document.createElement('button'); b2.type='button'; b2.className='msgBtn'; b2.style.marginInlineStart='6px'; b2.textContent='✉️ Message';
+    b2.onclick=function(){ window.qMsgOpen(dev,name||'',false); };
+    box.appendChild(b1); box.appendChild(b2); m.setPopupContent(box);
+  }
   async function pairPoll(){
     if(!pairCode) return;
     try{
@@ -5603,7 +5613,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
         seen[pid]=1; var sos=!!(d.sos&&(!d.t||now-d.t<20000)), m=pairMks[pid];
         if(!m){ m=pairMks[pid]=L.marker([d.lat,d.lon],{icon:pairIcon(),zIndexOffset:90000}).addTo(map).bindPopup('🤝 L\'autre personne / الطرف الآخر'); m._sos=false; }
         else m.setLatLng([d.lat,d.lon]);
-        pairNameTip(m,d.name);
+        pairNameTip(m,d.name); try{ pairPopup(m,dev,d.name); }catch(e){}
         if(sos!==m._sos){ m._sos=sos; m.setIcon(sos?sosIcon():pairIcon()); m.setZIndexOffset(sos?250000:90000); if(sos) say('🆘 HELP — الطرف الآخر / L\'autre personne',6000); }
       });
       Object.keys(pairMks).forEach(function(k){ if(!seen[k]){ map.removeLayer(pairMks[k]); delete pairMks[k]; } });
