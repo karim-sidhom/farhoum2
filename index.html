@@ -5558,9 +5558,18 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     pairOv.style.display='block';
   }
   function pairShow(){ pairSt.style.display=pairCode?'block':'none'; pairSt.textContent='🤝 '+pairCode+' · GPS '+(meLast?'OK':'—')+' · ↑ '+pairUp+' · ↓ '+pairDn+' · 👥 '+pairN; }
+  function pairTouch(m){
+    try{ if(navigator.vibrate) navigator.vibrate([200,80,200]); }catch(e){}
+    try{
+      var n=String(m._nm||'').trim(); if(!n||!window.speechSynthesis) return;
+      var u=new SpeechSynthesisUtterance(n); u.lang=/[\u0600-\u06FF]/.test(n)?'ar-SA':'fr-FR'; u.rate=.95; u.__ok=true;
+      window.speechSynthesis.speak(u);
+    }catch(e){}
+  }
   function pairNameTip(m,name){
     try{
       if(!m) return; name=String(name||'').trim();
+      if(!m._tch){ m._tch=1; m.on('click',function(){ pairTouch(m); }); }
       if(!name){ if(m._nm){ m.unbindTooltip(); m._nm=''; } return; }
       if(m._nm===name) return;
       if(m._nm) m.unbindTooltip();
