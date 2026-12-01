@@ -1159,26 +1159,7 @@ function railAlarm(key,age){
   var s=railSt[key];
   return !!(s && s.start && s.n>=3 && s.last-s.start>=RAIL_MS);
 }
-async function loadUsers(){
-  var st=document.getElementById('st');
-  var mins=+document.getElementById('win').value;
-  var since=new Date(Date.now()-mins*60000).toISOString();
-  try{
-    var r=await fetch(SUPABASE_URL+'/rest/v1/qitari_users?select=*&created_at=gte.'+encodeURIComponent(since)+'&order=created_at.desc&limit=5000',{headers:{apikey:SUPABASE_KEY}});
-    if(!r.ok) throw new Error(r.status);
-    var all=await r.json(), seen={}, rows=[];
-    try{ railSeed(all); }catch(e){}
-    all.forEach(function(u){ var k=u.device_id||('r'+u.id); if(!seen[k]){seen[k]=1;rows.push(u);} });
-    /* la position reste la même tant qu'une nouvelle position n'est pas détectée : on fusionne, on ne vide plus */
-    rows.slice(0,MAX_LIVE).forEach(function(u){ var k=u.device_id||('r'+u.id), o=usersMap[k]; if(!o||new Date(u.created_at)>=new Date(o.created_at)) usersMap[k]=u; });
-    lastUsers=rows.filter(function(u){return u.lat!=null&&u.lon!=null}).slice(0,MAX_LIVE);
-    document.getElementById('cnt').textContent=Math.min(rows.length,MAX_LIVE);
-    var pts=rows.filter(function(u){return u.lat!=null&&u.lon!=null}).map(function(u){return [u.lat,u.lon]});
-    if(!fitted&&pts.length){ map.fitBounds(L.latLngBounds(pts).pad(0.3),{maxZoom:14}); fitted=true; }
-    st.textContent='';
-    computeRisks();
-  }catch(e){ st.textContent='⚠️ '+e.message; }
-}
+async function loadUsers(){ /* MODE PRIVÉ : on ne charge plus les autres utilisateurs, seulement ma position */ computeRisks(); }
 async function loadTrains(){
   try{
     var r=await fetch(QT.liveUrl,{cache:'no-store'});
@@ -1210,15 +1191,15 @@ function drawTrains(){
 /* ===== نسبة الاصطدام: نفس صيغة Qitari بالضبط: max(0, 1 - المسافة/150م) × 100 ===== */
 function riskPct(d){ return Math.round(Math.max(0,1-d/QT.THR)*100); }
 function rebuildLastUsers(){
-  var mins=+document.getElementById('win').value, lim=Date.now()-mins*60000, arr=[];
-  Object.keys(usersMap).forEach(function(k){
-    var u=usersMap[k];
-    if(u.lat!=null&&u.lon!=null) arr.push(u);
-  });
-  arr.sort(function(x,y){return new Date(y.created_at)-new Date(x.created_at)});
-  if(arr.length>MAX_LIVE){ arr.slice(MAX_LIVE).forEach(function(u){ delete usersMap[u.device_id||('r'+u.id)]; }); arr=arr.slice(0,MAX_LIVE); }
+  /* MODE PRIVÉ : la liste ne contient que moi (position GPS de ce navigateur) */
+  var m=window.__me, arr=[];
+  usersMap={};
+  if(m&&m.lat!=null&&m.lon!=null){
+    var me={id:'me',device_id:'me',device:'أنا',os:'',browser:'',lat:m.lat,lon:m.lon,accuracy:m.acc,speed:m.speed,created_at:new Date().toISOString()};
+    usersMap.me=me; arr.push(me);
+  }
   lastUsers=arr;
-  document.getElementById('cnt').textContent=Object.keys(usersMap).length;
+  document.getElementById('cnt').textContent=arr.length;
 }
 /* ===== علاء الدين: لكل دائرة خضراء (مستخدم Qitari متصل) نبحث عن أقرب الخدمات خارج القطار ونعرضها على الخريطة ===== */
 var ALA_CATS=[
@@ -2800,7 +2781,7 @@ function connectRealtime(){
   ws.onerror=function(){ try{ ws.close(); }catch(e){} };
 }
 document.getElementById('win').onchange=function(){ loadUsers(); };
-loadUsers(); loadTrains(); connectRealtime(); loadOsm();
+loadUsers(); loadTrains(); loadOsm();   /* connectRealtime() désactivé : on ne voit pas les autres */
 /* احتياط: إن لم يعمل البث المباشر نعود للجلب كل 5 ث، وإلا مزامنة كل 60 ث فقط */
 var luBusy=false;
 setInterval(function(){ if(luBusy) return; luBusy=true; Promise.resolve(loadUsers()).then(function(){ luBusy=false; },function(){ luBusy=false; }); },1000);
@@ -5426,6 +5407,9 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     var f=__gfSV(p); if(!f) return;
     var lat=f.lat, lon=f.lon, acc=p.coords.accuracy||0;
     meLast={lat:lat,lon:lon};
+    window.__me={lat:lat,lon:lon,acc:p.coords.accuracy,speed:p.coords.speed};
+    try{ railFeed({lat:lat,lon:lon,created_at:new Date().toISOString(),device_id:'me'}); }catch(e){}
+    try{ scheduleRisks(); }catch(e){}
     try{ tourPrefetch(); }catch(e){}
     try{ svFollow(lat,lon); }catch(e){}
     meAcc=acc; var html=meHtml();
@@ -5534,7 +5518,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
       Object.keys(sosOthers).forEach(function(k){ if(!alive[k]){ sosLayer.removeLayer(sosOthers[k]); delete sosOthers[k]; } });
     }catch(e){}
   }
-  setInterval(sosPoll,3000); sosPoll();
+  /* MODE PRIVÉ : SOS des autres masqués */
   start();
 })();
 </script>
