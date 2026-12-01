@@ -129,7 +129,7 @@ window.makeGpsFilter=function(o){
 <div id="pwaBox"><img src="icons/icon-192.png" alt=""><span id="pwaTxt">ثبّت خريطة قطاري على جهازك</span><button id="pwaInstall">تثبيت</button><button id="pwaClose" aria-label="إغلاق">✕</button></div>
 <div id="pwaUpd"><span>يتوفر تحديث جديد</span><button id="pwaUpdBtn">تحديث</button></div>
 <div id="bar"><span>👥 <span id="cnt">0</span></span><span>🚆 <span id="tcnt">0</span></span>
-<select id="win"><option value="3">آخر 3 د</option><option value="10" selected>آخر 10 د</option><option value="60">آخر ساعة</option><option value="1440">آخر 24 ساعة</option></select>
+<select id="win" style="display:none"><option value="3">آخر 3 د</option><option value="10" selected>آخر 10 د</option><option value="60">آخر ساعة</option><option value="1440">آخر 24 ساعة</option></select>
 <button id="sat">🛰️</button><span id="st"></span><span id="alast" style="margin-inline-start:6px;font-size:11px"></span></div>
 <script>
 var SUPABASE_URL='https://bzbfsppkhcucdgrnnryy.supabase.co';
@@ -1159,7 +1159,26 @@ function railAlarm(key,age){
   var s=railSt[key];
   return !!(s && s.start && s.n>=3 && s.last-s.start>=RAIL_MS);
 }
-async function loadUsers(){ /* MODE PRIVÉ : on ne charge plus les autres utilisateurs, seulement ma position */ computeRisks(); }
+async function loadUsers(){
+  var st=document.getElementById('st');
+  var mins=+document.getElementById('win').value;
+  var since=new Date(Date.now()-mins*60000).toISOString();
+  try{
+    var r=await fetch(SUPABASE_URL+'/rest/v1/qitari_users?select=*&created_at=gte.'+encodeURIComponent(since)+'&order=created_at.desc&limit=5000',{headers:{apikey:SUPABASE_KEY}});
+    if(!r.ok) throw new Error(r.status);
+    var all=await r.json(), seen={}, rows=[];
+    try{ railSeed(all); }catch(e){}
+    all.forEach(function(u){ var k=u.device_id||('r'+u.id); if(!seen[k]){seen[k]=1;rows.push(u);} });
+    /* la position reste la même tant qu'une nouvelle position n'est pas détectée : on fusionne, on ne vide plus */
+    rows.slice(0,MAX_LIVE).forEach(function(u){ var k=u.device_id||('r'+u.id), o=usersMap[k]; if(!o||new Date(u.created_at)>=new Date(o.created_at)) usersMap[k]=u; });
+    lastUsers=rows.filter(function(u){return u.lat!=null&&u.lon!=null}).slice(0,MAX_LIVE);
+    document.getElementById('cnt').textContent=Math.min(rows.length,MAX_LIVE);
+    var pts=rows.filter(function(u){return u.lat!=null&&u.lon!=null}).map(function(u){return [u.lat,u.lon]});
+    if(false&&!fitted&&pts.length){ map.fitBounds(L.latLngBounds(pts).pad(0.3),{maxZoom:14}); fitted=true; }
+    st.textContent='';
+    computeRisks();
+  }catch(e){ st.textContent='⚠️ '+e.message; }
+}
 async function loadTrains(){
   try{
     var r=await fetch(QT.liveUrl,{cache:'no-store'});
@@ -1191,15 +1210,15 @@ function drawTrains(){
 /* ===== نسبة الاصطدام: نفس صيغة Qitari بالضبط: max(0, 1 - المسافة/150م) × 100 ===== */
 function riskPct(d){ return Math.round(Math.max(0,1-d/QT.THR)*100); }
 function rebuildLastUsers(){
-  /* MODE PRIVÉ : la liste ne contient que moi (position GPS de ce navigateur) */
-  var m=window.__me, arr=[];
-  usersMap={};
-  if(m&&m.lat!=null&&m.lon!=null){
-    var me={id:'me',device_id:'me',device:'أنا',os:'',browser:'',lat:m.lat,lon:m.lon,accuracy:m.acc,speed:m.speed,created_at:new Date().toISOString()};
-    usersMap.me=me; arr.push(me);
-  }
+  var mins=+document.getElementById('win').value, lim=Date.now()-mins*60000, arr=[];
+  Object.keys(usersMap).forEach(function(k){
+    var u=usersMap[k];
+    if(u.lat!=null&&u.lon!=null) arr.push(u);
+  });
+  arr.sort(function(x,y){return new Date(y.created_at)-new Date(x.created_at)});
+  if(arr.length>MAX_LIVE){ arr.slice(MAX_LIVE).forEach(function(u){ delete usersMap[u.device_id||('r'+u.id)]; }); arr=arr.slice(0,MAX_LIVE); }
   lastUsers=arr;
-  document.getElementById('cnt').textContent=arr.length;
+  document.getElementById('cnt').textContent=Object.keys(usersMap).length;
 }
 /* ===== علاء الدين: لكل دائرة خضراء (مستخدم Qitari متصل) نبحث عن أقرب الخدمات خارج القطار ونعرضها على الخريطة ===== */
 var ALA_CATS=[
@@ -2706,6 +2725,7 @@ function computeRisks(){
   riskLayer.clearLayers();
   var list=[], T=QT.THR, alive={}, greens=[], everyone=[];
   rebuildLastUsers();
+  lastUsers=[];   /* les autres utilisateurs ne s'affichent pas : seulement moi + la personne qui a le même code */
   lastUsers.forEach(function(u){
     var key=u.device_id||('r'+u.id); alive[key]=1;
     var best=null;
@@ -2725,7 +2745,7 @@ function computeRisks(){
     var html=shake?'<div class="rc r sos">HELP<i class="hp">HELP</i><i class="hp" style="animation-delay:.8s">HELP</i><i class="hp" style="animation-delay:1.6s">HELP</i></div>':(skull?'<div class="rc r sk">💀</div>':'<div class="rc '+col+'">'+pct+'%</div>');
     var pop='<b>'+esc(u.device)+'</b><br>'+esc(u.os)+' · '+esc(u.browser)+'<br>'+esc(u.lat.toFixed(6))+', '+esc(u.lon.toFixed(6))+
       '<br>±'+esc(u.accuracy==null?'?':Math.round(u.accuracy))+' م · '+(u.speed?(u.speed*3.6).toFixed(1):'0')+' كم/سا<br>'+(age<90?Math.round(age)+' ث':Math.round(age/60)+' د')+
-      nearTrainHtml(u,best)+'<br><b>'+(shake?'🆘 HELP':pct+'%')+'</b>'+(skull?' 💀 ≤10 م / ≥2 د':(alarm?' 🔔':''))+'<br><small>'+esc(u.device_id)+'</small>';
+      nearTrainHtml(u,best)+'<br><b>'+(shake?'🆘 HELP':pct+'%')+'</b>'+(skull?' 💀 ≤10 م / ≥2 د':(alarm?' 🔔':''))+'<br><small>'+esc(u.device_id)+'</small>'+(u.device_id?'<br><button type="button" class="msgBtn" onclick="qMsgOpen(decodeURIComponent(\''+encodeURIComponent(u.device_id)+'\'),decodeURIComponent(\''+encodeURIComponent(u.device||'')+'\'))">✉️ رسالة / Message</button>':'');
     /* دائرة دقة GPS الفعلية للمستخدم (accuracy بالأمتار) */
     var acc=(u.accuracy!=null&&isFinite(u.accuracy))?Math.max(3,+u.accuracy):0, c=userCircles[key];
     if(acc>0){
@@ -2754,6 +2774,7 @@ function computeRisks(){
   if(!list.length) h+='<div class="r">0% — لا خطر (لا قطار ضمن '+T+' م)</div>';
   up.forEach(function(r){ h+='<div class="r"><span class="hi">'+(r.sos?'🆘 HELP':r.pct+'%')+'</span> '+(r.sk?'💀 ':(r.alarm?'🔔 ':''))+'👤 '+esc(r.a)+' ↔ 🚆 '+esc(r.b)+(r.d!=null?' · '+Math.round(r.d)+' م':'')+'</div>'; });
   el.innerHTML=h; el.style.display='block';
+  try{ document.getElementById('cnt').textContent=window.__pairCnt||1; }catch(e){}
 }
 /* ===== مباشر (Supabase Realtime / WebSocket): كل تحديث مستخدم يصل فوراً بلا انتظار ===== */
 var rtTimer=null, rtDirty=false;
@@ -2781,7 +2802,7 @@ function connectRealtime(){
   ws.onerror=function(){ try{ ws.close(); }catch(e){} };
 }
 document.getElementById('win').onchange=function(){ loadUsers(); };
-loadUsers(); loadTrains(); loadOsm();   /* connectRealtime() désactivé : on ne voit pas les autres */
+loadUsers(); loadTrains(); connectRealtime(); loadOsm();
 /* احتياط: إن لم يعمل البث المباشر نعود للجلب كل 5 ث، وإلا مزامنة كل 60 ث فقط */
 var luBusy=false;
 setInterval(function(){ if(luBusy) return; luBusy=true; Promise.resolve(loadUsers()).then(function(){ luBusy=false; },function(){ luBusy=false; }); },1000);
@@ -5407,9 +5428,6 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     var f=__gfSV(p); if(!f) return;
     var lat=f.lat, lon=f.lon, acc=p.coords.accuracy||0;
     meLast={lat:lat,lon:lon};
-    window.__me={lat:lat,lon:lon,acc:p.coords.accuracy,speed:p.coords.speed};
-    try{ railFeed({lat:lat,lon:lon,created_at:new Date().toISOString(),device_id:'me'}); }catch(e){}
-    try{ scheduleRisks(); }catch(e){}
     try{ tourPrefetch(); }catch(e){}
     try{ svFollow(lat,lon); }catch(e){}
     meAcc=acc; var html=meHtml();
@@ -5510,7 +5528,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
       var r=await fetch(SUPABASE_URL+'/rest/v1/ala_store?kind=eq.shake&select=key,data&limit=200',{headers:{apikey:SUPABASE_KEY}});
       if(!r.ok) return; var rows=await r.json(), alive={}, now=Date.now();
       rows.forEach(function(x){
-        var d=x.data; if(!d||!d.on||d.lat==null||d.lon==null||x.key===shkDev||(d.t&&now-d.t>SOS_MS+15000)) return;
+        var d=x.data; if(!d||!d.on||d.lat==null||d.lon==null||x.key===shkDev||!(window.__pairDevs&&window.__pairDevs[x.key])||(d.t&&now-d.t>SOS_MS+15000)) return;
         alive[x.key]=1; var m=sosOthers[x.key];
         if(!m){ sosOthers[x.key]=L.marker([d.lat,d.lon],{icon:sosIcon(),zIndexOffset:6000}).addTo(sosLayer).bindPopup('🆘 <b>HELP</b><br>'+d.lat.toFixed(5)+', '+d.lon.toFixed(5)); }
         else m.setLatLng([d.lat,d.lon]);
@@ -5518,7 +5536,111 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
       Object.keys(sosOthers).forEach(function(k){ if(!alive[k]){ sosLayer.removeLayer(sosOthers[k]); delete sosOthers[k]; } });
     }catch(e){}
   }
-  /* MODE PRIVÉ : SOS des autres masqués */
+  setInterval(sosPoll,3000); sosPoll();
+  /* ===== 🤝 code partagé : au démarrage on tape un code ; ma position + celle de la personne avec le même code sur la carte ===== */
+  var pairCode='', pairName='', pairMks={}, pairFit=false, pairId='p'+Math.random().toString(36).slice(2,10);
+  function pairClean(v){ return String(v||'').toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g,''); }
+  function pairIcon(){ return L.divIcon({className:'',html:'<div style="width:56px;height:56px;display:flex;align-items:center;justify-content:center"><div style="width:42px;height:42px;border-radius:50%;background:#ff6d00;border:4px solid #fff;box-shadow:0 0 0 3px #ff6d00,0 2px 8px #000a;display:flex;align-items:center;justify-content:center;font-size:18px">🤝</div></div>',iconSize:[56,56],iconAnchor:[28,28]}); }
+  var PAIR_URL='https://dpmgtuhgwmnuhefwatbf.supabase.co/rest/v1/ala_store', PAIR_KEY='sb_publishable_cmj3m3go11BMP07E6SLUSw_Aw-c4R2U';
+  var pairCss=document.createElement('style'); pairCss.textContent='.pair-name{background:#0d1a6e;color:#fff;border:1px solid #d4af37;border-radius:8px;font:700 13px system-ui,sans-serif;padding:2px 7px;box-shadow:0 2px 6px #0008}.pair-name:before{display:none}'; document.head.appendChild(pairCss);
+  var pairSt=document.createElement('div'); pairSt.id='pairSt';
+  pairSt.style.cssText='display:none;position:fixed;top:90px;left:10px;z-index:1500;background:#0d1a6eE6;color:#fff;border:1px solid #d4af37;border-radius:10px;padding:5px 9px;font:12px system-ui,sans-serif;direction:ltr';
+  document.body.appendChild(pairSt);
+  var pairUp='…', pairDn='…', pairN=0;
+  var pairOv=document.createElement('div'); pairOv.id='pairOverlap';
+  pairOv.style.cssText='display:none;position:fixed;top:128px;left:50%;transform:translateX(-50%);z-index:1500;background:#e02424;color:#fff;border:2px solid #fff;border-radius:12px;padding:8px 14px;font:700 15px system-ui,sans-serif;text-align:center;max-width:calc(100vw - 24px)';
+  document.body.appendChild(pairOv);
+  function pairOverlap(pts){
+    var near=[];
+    if(meLast) pts.forEach(function(q){ var d=map.distance([meLast.lat,meLast.lon],q); if(d<=15) near.push(d); });
+    if(!near.length){ pairOv.style.display='none'; return; }
+    pairOv.textContent='📍 متراكبان / Positions superposées — '+Math.round(Math.min.apply(null,near))+' m'+(near.length>1?' (×'+near.length+')':'');
+    pairOv.style.display='block';
+  }
+  function pairShow(){ pairSt.style.display=pairCode?'block':'none'; pairSt.textContent='🤝 '+pairCode+' · GPS '+(meLast?'OK':'—')+' · ↑ '+pairUp+' · ↓ '+pairDn+' · 👥 '+pairN; }
+  function pairNameTip(m,name){
+    try{
+      if(!m) return; name=String(name||'').trim();
+      if(!name){ if(m._nm){ m.unbindTooltip(); m._nm=''; } return; }
+      if(m._nm===name) return;
+      if(m._nm) m.unbindTooltip();
+      m.bindTooltip(esc(name),{permanent:true,direction:'top',offset:[0,-24],className:'pair-name'}); m._nm=name;
+    }catch(e){}
+  }
+  async function pairPush(){
+    if(!pairCode) return;
+    pairNameTip(meMarker,pairName);
+    if(!meLast){ pairUp='pas de GPS'; pairShow(); return; }
+    try{
+      var r=await fetch(PAIR_URL+'?on_conflict=kind,key',{method:'POST',headers:{apikey:PAIR_KEY,Authorization:'Bearer '+PAIR_KEY,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},cache:'no-store',body:JSON.stringify([{kind:'pair',key:pairCode+'-'+pairId,data:{lat:meLast.lat,lon:meLast.lon,t:Date.now(),dev:shkDev,name:pairName,sos:(sosUntil>Date.now())},updated_at:new Date().toISOString()}])});
+      pairUp=r.ok?'OK':('ERR '+r.status);
+    }catch(e){ pairUp='ERR réseau'; }
+    pairShow();
+  }
+  async function pairPoll(){
+    if(!pairCode) return;
+    try{
+      var r=await fetch(PAIR_URL+'?kind=eq.pair&key=like.'+encodeURIComponent(pairCode+'-*')+'&select=key,data&limit=200',{headers:{apikey:PAIR_KEY},cache:'no-store'});
+      if(!r.ok){ pairDn='ERR '+r.status; pairShow(); return; } var rows=await r.json(), now=Date.now(), devs={}, pts=[], seen={};
+      var fresh={};
+      rows.forEach(function(x){
+        var d=x.data; if(!d||d.lat==null||d.lon==null||x.key===pairCode+'-'+pairId||(d.dev===shkDev&&(d.name||'')===pairName)||(d.t&&now-d.t>60000)) return;
+        var g=(d.dev||x.key)+'|'+(d.name||''), o=fresh[g];
+        if(!o||(d.t||0)>(o.d.t||0)) fresh[g]={x:x,d:d};
+      });
+      Object.keys(fresh).forEach(function(g){
+        var x=fresh[g].x, d=fresh[g].d;
+        var pid=x.key.slice(pairCode.length+1), dev=d.dev||pid; devs[dev]=1; pts.push([d.lat,d.lon]);
+        seen[pid]=1; var sos=!!(d.sos&&(!d.t||now-d.t<20000)), m=pairMks[pid];
+        if(!m){ m=pairMks[pid]=L.marker([d.lat,d.lon],{icon:pairIcon(),zIndexOffset:90000}).addTo(map).bindPopup('🤝 L\'autre personne / الطرف الآخر'); m._sos=false; }
+        else m.setLatLng([d.lat,d.lon]);
+        pairNameTip(m,d.name);
+        if(sos!==m._sos){ m._sos=sos; m.setIcon(sos?sosIcon():pairIcon()); m.setZIndexOffset(sos?250000:90000); if(sos) say('🆘 HELP — الطرف الآخر / L\'autre personne',6000); }
+      });
+      Object.keys(pairMks).forEach(function(k){ if(!seen[k]){ map.removeLayer(pairMks[k]); delete pairMks[k]; } });
+      window.__pairDevs=devs; window.__pairCnt=1+pts.length;
+      pairDn='OK'; pairN=pts.length; pairShow(); pairOverlap(pts);
+      if(!pairFit&&meLast&&pts.length){ pairFit=true; try{ fitted=true; }catch(e){} map.fitBounds(L.latLngBounds([[meLast.lat,meLast.lon]].concat(pts)),{padding:[70,70],maxZoom:17}); }
+    }catch(e){ pairDn='ERR réseau'; pairShow(); }
+  }
+  setInterval(function(){ pairPush(); pairPoll(); },3000);
+  (function(){
+    var ov=document.createElement('div'); ov.id='pairOv';
+    ov.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(13,26,110,.92);display:none;align-items:center;justify-content:center;padding:16px';
+    var IS='width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:0;font-size:18px;text-align:center;margin-bottom:10px';
+    ov.innerHTML='<div style="background:#0d1a6e;border:1px solid #d4af37;border-radius:16px;padding:20px;max-width:340px;width:100%;color:#fff;text-align:center;font-family:system-ui,sans-serif">'
+      +'<div style="font-size:34px">🤝</div>'
+      +'<div style="font-size:16px;font-weight:700;margin:8px 0 12px">اكتب اسمك / Votre nom</div>'
+      +'<input id="pairNameInp" type="text" maxlength="20" autocomplete="off" spellcheck="false" style="'+IS+'">'
+      +'<div style="font-size:16px;font-weight:700;margin:4px 0 12px">اكتب الرمز المشترك / Tapez le code partagé</div>'
+      +'<input id="pairInp" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" style="'+IS+'">'
+      +'<div style="display:flex;gap:10px;margin-top:4px"><button id="pairOk" style="flex:1;background:#d4af37;color:#0d1a6e;border:0;border-radius:8px;padding:10px;font-weight:700;font-size:15px;cursor:pointer">OK</button>'
+      +'<button id="pairSkip" style="flex:1;background:transparent;color:#fff;border:1px solid #d4af37;border-radius:8px;padding:10px;font-size:15px;cursor:pointer">تخطي / Passer</button></div></div>';
+    document.body.appendChild(ov);
+    var inp=document.getElementById('pairInp'), nin=document.getElementById('pairNameInp');
+    function apply(c,n){
+      Object.keys(pairMks).forEach(function(k){ map.removeLayer(pairMks[k]); delete pairMks[k]; });
+      pairFit=false; pairCode=c; pairName=n; window.__pairDevs={}; window.__pairCnt=1;
+      ov.style.display='none'; pairShow(); pairPush(); pairPoll();
+    }
+    function ok(){
+      var c=pairClean(inp.value), n=String(nin.value||'').trim().slice(0,20);
+      if(!n){ nin.focus(); return; } if(!c){ inp.focus(); return; }
+      try{ localStorage.setItem('pair_name',n); localStorage.setItem('pair_code',c); }catch(e){}
+      apply(c,n); say('🤝 '+n,2500);
+    }
+    function openM(){ ov.style.display='flex'; setTimeout(function(){ try{ (nin.value?inp:nin).focus(); }catch(e){} },100); }
+    document.getElementById('pairOk').onclick=ok;
+    document.getElementById('pairSkip').onclick=function(){ ov.style.display='none'; };
+    inp.addEventListener('keydown',function(e){ if(e.key==='Enter') ok(); });
+    nin.addEventListener('keydown',function(e){ if(e.key==='Enter') inp.focus(); });
+    pairSt.style.cursor='pointer'; pairSt.title='تغيير الاسم / الرمز — Changer nom / code'; pairSt.onclick=openM;
+    var sc='', sn='';
+    try{ sc=localStorage.getItem('pair_code')||''; sn=localStorage.getItem('pair_name')||''; }catch(e){}
+    nin.value=sn; inp.value=sc;
+    if(sc&&sn) apply(sc,sn); else openM();
+  })();
+
   start();
 })();
 </script>
@@ -6220,6 +6342,69 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   });
   $('twStop').addEventListener('click',function(){ stopTour(); clear(); $('twForm').style.display='block'; $('twCfg').style.display='none'; say(''); });
   window.addEventListener('pagehide',hush);
+})();
+</script>
+
+<style>
+.msgBtn{margin-top:6px;background:#e02424;color:#fff;border:0;border-radius:8px;padding:6px 12px;font:700 14px system-ui,sans-serif;cursor:pointer}
+#qmSend{position:fixed;inset:0;z-index:99990;display:none;align-items:center;justify-content:center;background:#000a;padding:16px}
+#qmSend .bx{background:#0d1a6e;color:#fff;border:2px solid #d4af37;border-radius:14px;padding:14px;width:min(420px,100%);direction:rtl;font-family:system-ui,sans-serif}
+#qmSend textarea{width:100%;box-sizing:border-box;min-height:90px;border-radius:8px;border:0;padding:8px;font:16px system-ui,sans-serif;margin:8px 0}
+#qmSend .row{display:flex;gap:8px;justify-content:flex-end}
+#qmSend button{border:0;border-radius:8px;padding:8px 16px;font:700 15px system-ui,sans-serif;cursor:pointer}
+#qmSend .ok{background:#e02424;color:#fff}#qmSend .no{background:#ddd;color:#0d1a6e}
+#qmRecv{position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;background:#000c;padding:16px}
+#qmRecv .bx{background:#fff;border:8px solid #e02424;border-radius:18px;padding:22px;width:min(520px,100%);text-align:center;box-shadow:0 0 40px 10px #e02424aa;animation:qmP 1s infinite}
+#qmRecv .tx{color:#e02424;font:900 clamp(24px,7vw,44px)/1.3 system-ui,sans-serif;word-break:break-word;white-space:pre-wrap}
+#qmRecv button{margin-top:18px;background:#e02424;color:#fff;border:0;border-radius:10px;padding:12px 30px;font:800 20px system-ui,sans-serif;cursor:pointer}
+@keyframes qmP{50%{box-shadow:0 0 12px 2px #e0242488}}
+</style>
+<div id="qmSend"><div class="bx"><b id="qmTo"></b><textarea id="qmTxt" maxlength="300" placeholder="اكتب رسالتك / Votre message…"></textarea><div class="row"><button class="no" id="qmCancel">إلغاء / Annuler</button><button class="ok" id="qmGo">إرسال / Envoyer</button></div></div></div>
+<div id="qmRecv"><div class="bx"><div class="tx" id="qmRtx"></div><button id="qmOk">OK</button></div></div>
+<script>
+/* ===== رسالة حمراء لمستخدم معيّن: الضغط على دائرته ← تظهر الرسالة بالأحمر على شاشته (عبر ala_store, kind='msg') ===== */
+(function(){
+  var URL_=SUPABASE_URL+'/rest/v1/ala_store', H={apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'};
+  var target=null, $=function(i){return document.getElementById(i);};
+  window.qMsgOpen=function(id,name){
+    target=id; $('qmTo').textContent='✉️ → '+(name||id); $('qmTxt').value=''; $('qmSend').style.display='flex';
+    setTimeout(function(){ try{ $('qmTxt').focus(); }catch(e){} },50);
+  };
+  $('qmCancel').onclick=function(){ $('qmSend').style.display='none'; };
+  $('qmGo').onclick=async function(){
+    var t=$('qmTxt').value.trim(); if(!t||!target) return;
+    var b=$('qmGo'); b.disabled=true;
+    try{
+      var r=await fetch(URL_+'?on_conflict=kind,key',{method:'POST',headers:Object.assign({Prefer:'resolution=merge-duplicates,return=minimal'},H),
+        body:JSON.stringify([{kind:'msg',key:target,data:{text:t,t:Date.now(),id:Math.random().toString(36).slice(2)},updated_at:new Date().toISOString()}])});
+      alert(r.ok?'✅ تم الإرسال / Envoyé':'⚠️ فشل الإرسال / Échec ('+r.status+')');
+      if(r.ok) $('qmSend').style.display='none';
+    }catch(e){ alert('⚠️ '+e.message); }
+    b.disabled=false;
+  };
+  /* ----- الاستقبال: تستمع هذه الصفحة لرسائل موجّهة إلى معرّف جهازها ----- */
+  var seen=''; try{ seen=localStorage.getItem('qm_seen')||''; }catch(e){}
+  function show(d){
+    $('qmRtx').textContent=d.text; $('qmRecv').style.display='flex';
+    try{ if(navigator.vibrate) navigator.vibrate([300,150,300,150,600]); }catch(e){}
+  }
+  $('qmOk').onclick=function(){ $('qmRecv').style.display='none'; };
+  window.qMsgListen=function(ids){
+    ids=[].concat(ids).filter(Boolean); if(!ids.length) return;
+    async function poll(){
+      try{
+        var q=ids.map(function(i){return 'key.eq.'+encodeURIComponent(i);}).join(',');
+        var r=await fetch(URL_+'?kind=eq.msg&or=('+q+')&select=key,data&limit=5',{headers:{apikey:SUPABASE_KEY}});
+        if(!r.ok) return; var rows=await r.json();
+        rows.forEach(function(x){ var d=x.data; if(!d||!d.text||!d.id||d.id===seen||Date.now()-d.t>10*60000) return;
+          seen=d.id; try{ localStorage.setItem('qm_seen',seen); }catch(e){} show(d); });
+      }catch(e){}
+    }
+    setInterval(poll,3000); poll();
+  };
+  /* معرّف هذا الجهاز في هذه الصفحة (shk_dev) + معرّف تطبيق Qitari إن وُجد في localStorage */
+  var mine=[]; try{ mine.push(localStorage.getItem('shk_dev')); mine.push(localStorage.getItem('qitari_device_id')); mine.push(localStorage.getItem('device_id')); }catch(e){}
+  window.qMsgListen(mine);
 })();
 </script>
 </body>
