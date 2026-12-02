@@ -6535,7 +6535,8 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 <script>
 /* ===== رسالة حمراء لمستخدم معيّن: الضغط على دائرته ← تظهر الرسالة بالأحمر على شاشته (عبر ala_store, kind='msg') ===== */
 (function(){
-  var URL_=SUPABASE_URL+'/rest/v1/ala_store', H={apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'};
+  var MKEY='sb_publishable_cmj3m3go11BMP07E6SLUSw_Aw-c4R2U'; /* même base que le code partagé (🤝), car ala_store n'existe pas dans l'autre projet → erreur 404 */
+  var URL_='https://dpmgtuhgwmnuhefwatbf.supabase.co/rest/v1/ala_store', H={apikey:MKEY,Authorization:'Bearer '+MKEY,'Content-Type':'application/json'};
   var target=null, $=function(i){return document.getElementById(i);};
   /* ----- تسجيل صوتي (MediaRecorder) : حتى 20 ثانية، يُرسل كـ data-URL داخل نفس الرسالة ----- */
   var rec=null, recStream=null, recChunks=[], recTimer=null, audioData=null, MAXS=20;
@@ -6575,7 +6576,8 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
       var dd={text:t,t:Date.now(),id:Math.random().toString(36).slice(2)}; if(audioData) dd.audio=audioData;
       var r=await fetch(URL_+'?on_conflict=kind,key',{method:'POST',headers:Object.assign({Prefer:'resolution=merge-duplicates,return=minimal'},H),
         body:JSON.stringify([{kind:'msg',key:target,data:dd,updated_at:new Date().toISOString()}])});
-      alert(r.ok?'✅ تم الإرسال / Envoyé':'⚠️ فشل الإرسال / Échec ('+r.status+')');
+      var why=''; if(!r.ok){ try{ why='\n'+(await r.text()).slice(0,200); }catch(e){} }
+      alert(r.ok?'✅ تم الإرسال / Envoyé':'⚠️ فشل الإرسال / Échec ('+r.status+')'+why);
       if(r.ok){ recReset(); $('qmSend').style.display='none'; }
     }catch(e){ alert('⚠️ '+e.message); }
     b.disabled=false;
@@ -6593,7 +6595,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     async function poll(){
       try{
         var q=ids.map(function(i){return 'key.eq.'+encodeURIComponent(i);}).join(',');
-        var r=await fetch(URL_+'?kind=eq.msg&or=('+q+')&select=key,data&limit=5',{headers:{apikey:SUPABASE_KEY}});
+        var r=await fetch(URL_+'?kind=eq.msg&or=('+q+')&select=key,data&limit=5',{headers:{apikey:MKEY}});
         if(!r.ok) return; var rows=await r.json();
         rows.forEach(function(x){ var d=x.data; if(!d||!(d.text||d.audio)||!d.id||d.id===seen||Date.now()-d.t>10*60000) return;
           seen=d.id; try{ localStorage.setItem('qm_seen',seen); }catch(e){} show(d); });
