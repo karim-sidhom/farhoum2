@@ -6606,7 +6606,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     var t=$('qmTxt').value.trim(); if((!t&&!audioData&&!photoData)||!target) return;
     var b=$('qmGo'); b.disabled=true;
     try{
-      var dd={text:t,t:Date.now(),id:Math.random().toString(36).slice(2)}; if(audioData) dd.audio=audioData; if(photoData) dd.photo=photoData;
+      var dd={text:t,t:Date.now(),id:Math.random().toString(36).slice(2)}; if(audioData) dd.audio=audioData; if(photoData){ dd.photo=photoData; if(!t) dd.text='📷 Photo'; }
       var body=JSON.stringify([{kind:'msg',key:target,data:dd,updated_at:new Date().toISOString()}]);
       var lab=b.textContent;
       var r=await new Promise(function(res,rej){
@@ -6627,7 +6627,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   /* ----- الاستقبال: تستمع هذه الصفحة لرسائل موجّهة إلى معرّف جهازها ----- */
   var seen=''; try{ seen=localStorage.getItem('qm_seen')||''; }catch(e){}
   function show(d){
-    $('qmRtx').textContent=(d.photo?'📷 ':d.audio?'🎤 ':'✉️ ')+(d.text||'');
+    $('qmRtx').textContent=(d.photo?'📷 ':d.audio?'🎤 ':'✉️ ')+((d.photo&&d.text==='📷 Photo')?'':(d.text||''));
     var pi=$('qmRimg'); if(d.photo){ pi.src=d.photo; pi.style.display='block'; } else { pi.removeAttribute('src'); pi.style.display='none'; } $('qmRecv').style.display='flex';
     var a=$('qmRaud'); if(d.audio){ a.src=d.audio; a.style.display='block'; try{ var pp=a.play(); if(pp&&pp.catch) pp.catch(function(){}); }catch(e){} } else { a.removeAttribute('src'); a.style.display='none'; }
     try{ if(navigator.vibrate) navigator.vibrate([300,150,300,150,600]); }catch(e){}
@@ -6640,7 +6640,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
         var q=ids.map(function(i){return 'key.eq.'+encodeURIComponent(i);}).join(',');
         var r=await fetch(URL_+'?kind=eq.msg&or=('+q+')&select=key,data&limit=5',{headers:{apikey:MKEY}});
         if(!r.ok) return; var rows=await r.json();
-        rows.forEach(function(x){ var d=x.data; if(!d||!(d.text||d.audio||d.photo)||!d.id||d.id===seen||Date.now()-d.t>10*60000) return;
+        rows.forEach(function(x){ var d=x.data; if(!d||!(d.text||d.audio||d.photo)||!d.id||d.id===seen||Math.abs(Date.now()-d.t)>30*60000) return;
           seen=d.id; try{ localStorage.setItem('qm_seen',seen); }catch(e){} show(d); });
       }catch(e){}
     }
