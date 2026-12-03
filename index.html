@@ -6525,7 +6525,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 #qmRec{background:#d4af37;color:#0d1a6e}#qmRec.on{background:#e02424;color:#fff;animation:qmP 1s infinite}
 #qmInfo{font-size:13px}#qmPrev{width:100%;margin-top:6px;display:none}
 #qmRaud{width:100%;margin-top:14px;display:none}
-#qmPhoto{background:#fff;color:#0d1a6e}#qmPimg{display:none;max-width:100%;max-height:200px;border-radius:8px;margin-top:6px}
+#qmPhoto{background:#fff;color:#0d1a6e}#qmCam{background:#2ea44f;color:#fff}#qmPimg{display:none;max-width:100%;max-height:200px;border-radius:8px;margin-top:6px}
 #qmRimg{display:none;max-width:100%;max-height:55vh;border-radius:10px;margin-top:12px;object-fit:contain}
 #qmRecv{position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;background:#000c;padding:16px}
 #qmRecv .bx{background:#fff;border:8px solid #e02424;border-radius:18px;padding:22px;width:min(520px,100%);text-align:center;box-shadow:0 0 40px 10px #e02424aa;animation:qmP 1s infinite}
@@ -6533,7 +6533,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 #qmRecv button{margin-top:18px;background:#e02424;color:#fff;border:0;border-radius:10px;padding:12px 30px;font:800 20px system-ui,sans-serif;cursor:pointer}
 @keyframes qmP{50%{box-shadow:0 0 12px 2px #e0242488}}
 </style>
-<div id="qmSend"><div class="bx"><b id="qmTo"></b><textarea id="qmTxt" maxlength="300" placeholder="اكتب رسالتك / Votre message…"></textarea><div id="qmVoice"><button type="button" id="qmRec">🎤 تسجيل / Enregistrer</button><button type="button" id="qmPhoto">📷 صورة / Photo</button><input type="file" id="qmFile" accept="image/*" style="display:none"><span id="qmInfo"></span></div><img id="qmPimg" alt=""><audio id="qmPrev" controls></audio><div class="row"><button class="no" id="qmCancel">إلغاء / Annuler</button><button class="ok" id="qmGo">إرسال / Envoyer</button></div></div></div>
+<div id="qmSend"><div class="bx"><b id="qmTo"></b><textarea id="qmTxt" maxlength="300" placeholder="اكتب رسالتك / Votre message…"></textarea><div id="qmVoice"><button type="button" id="qmRec">🎤 تسجيل / Enregistrer</button><button type="button" id="qmCam">📸 التقاط / Prendre</button><button type="button" id="qmPhoto">🖼️ معرض / Galerie</button><input type="file" id="qmFileCam" accept="image/*" capture="environment" style="display:none"><input type="file" id="qmFile" accept="image/*" style="display:none"><span id="qmInfo"></span></div><img id="qmPimg" alt=""><audio id="qmPrev" controls></audio><div class="row"><button class="no" id="qmCancel">إلغاء / Annuler</button><button class="ok" id="qmGo">إرسال / Envoyer</button></div></div></div>
 <div id="qmRecv"><div class="bx"><div class="tx" id="qmRtx"></div><img id="qmRimg" alt=""><audio id="qmRaud" controls></audio><button id="qmOk">OK</button></div></div>
 <script>
 /* ===== رسالة حمراء لمستخدم معيّن: الضغط على دائرته ← تظهر الرسالة بالأحمر على شاشته (عبر ala_store, kind='msg') ===== */
@@ -6570,9 +6570,10 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   $('qmRec').onclick=function(){ if(rec&&rec.state==='recording') recStop(); else { recReset(); recStart(); } };
   /* ----- 📷 صورة : تُصغَّر (حتى 900px، JPEG) ثم تُرسل كـ data-URL داخل نفس الرسالة ----- */
   var photoData=null, photoBusy=false;
-  function photoReset(){ photoData=null; $('qmPimg').style.display='none'; $('qmPimg').removeAttribute('src'); $('qmFile').value=''; }
+  function photoReset(){ photoData=null; $('qmPimg').style.display='none'; $('qmPimg').removeAttribute('src'); $('qmFile').value=''; $('qmFileCam').value=''; }
   $('qmPhoto').onclick=function(){ $('qmFile').click(); };
-  $('qmFile').onchange=function(){
+  $('qmCam').onclick=function(){ $('qmFileCam').click(); };
+  $('qmFile').onchange=$('qmFileCam').onchange=function(){
     var f=this.files&&this.files[0]; if(!f) return; photoBusy=true; photoData=null; $('qmInfo').textContent='⏳ …';
     var fr=new FileReader();
     fr.onload=function(){
