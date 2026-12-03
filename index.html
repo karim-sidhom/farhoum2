@@ -6525,7 +6525,9 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 #qmRec{background:#d4af37;color:#0d1a6e}#qmRec.on{background:#e02424;color:#fff;animation:qmP 1s infinite}
 #qmInfo{font-size:13px}#qmPrev{width:100%;margin-top:6px;display:none}
 #qmRaud{width:100%;margin-top:14px;display:none}
-#qmPhoto{background:#fff;color:#0d1a6e}#qmCam{background:#2ea44f;color:#fff}#qmPimg{display:none;max-width:100%;max-height:200px;border-radius:8px;margin-top:6px}
+#qmPhoto{background:#fff;color:#0d1a6e}#qmCam{background:#2ea44f;color:#fff}#qmVid{background:#7c3aed;color:#fff}#qmVid.on{background:#e02424;animation:qmP 1s infinite}
+#qmVlive,#qmVprev{display:none;width:100%;max-height:220px;border-radius:8px;margin-top:6px;background:#000}
+#qmRvid{display:none;width:100%;max-height:55vh;border-radius:10px;margin-top:12px;background:#000}#qmPimg{display:none;max-width:100%;max-height:200px;border-radius:8px;margin-top:6px}
 #qmRimg{display:none;max-width:100%;max-height:55vh;border-radius:10px;margin-top:12px;object-fit:contain}
 #qmRecv{position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;background:#000c;padding:16px}
 #qmRecv .bx{background:#fff;border:8px solid #e02424;border-radius:18px;padding:22px;width:min(520px,100%);text-align:center;box-shadow:0 0 40px 10px #e02424aa;animation:qmP 1s infinite}
@@ -6533,8 +6535,8 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 #qmRecv button{margin-top:18px;background:#e02424;color:#fff;border:0;border-radius:10px;padding:12px 30px;font:800 20px system-ui,sans-serif;cursor:pointer}
 @keyframes qmP{50%{box-shadow:0 0 12px 2px #e0242488}}
 </style>
-<div id="qmSend"><div class="bx"><b id="qmTo"></b><textarea id="qmTxt" maxlength="300" placeholder="اكتب رسالتك / Votre message…"></textarea><div id="qmVoice"><button type="button" id="qmRec">🎤 تسجيل / Enregistrer</button><button type="button" id="qmCam">📸 التقاط / Prendre</button><button type="button" id="qmPhoto">🖼️ معرض / Galerie</button><input type="file" id="qmFileCam" accept="image/*" capture="environment" style="display:none"><input type="file" id="qmFile" accept="image/*" style="display:none"><span id="qmInfo"></span></div><img id="qmPimg" alt=""><audio id="qmPrev" controls></audio><div class="row"><button class="no" id="qmCancel">إلغاء / Annuler</button><button class="ok" id="qmGo">إرسال / Envoyer</button></div></div></div>
-<div id="qmRecv"><div class="bx"><div class="tx" id="qmRtx"></div><img id="qmRimg" alt=""><audio id="qmRaud" controls></audio><button id="qmOk">OK</button></div></div>
+<div id="qmSend"><div class="bx"><b id="qmTo"></b><textarea id="qmTxt" maxlength="300" placeholder="اكتب رسالتك / Votre message…"></textarea><div id="qmVoice"><button type="button" id="qmRec">🎤 تسجيل / Enregistrer</button><button type="button" id="qmCam">📸 التقاط / Prendre</button><button type="button" id="qmPhoto">🖼️ معرض / Galerie</button><button type="button" id="qmVid">🎥 فيديو / Vidéo</button><input type="file" id="qmFileCam" accept="image/*" capture="environment" style="display:none"><input type="file" id="qmFile" accept="image/*" style="display:none"><span id="qmInfo"></span></div><img id="qmPimg" alt=""><video id="qmVlive" muted playsinline></video><video id="qmVprev" controls playsinline></video><audio id="qmPrev" controls></audio><div class="row"><button class="no" id="qmCancel">إلغاء / Annuler</button><button class="ok" id="qmGo">إرسال / Envoyer</button></div></div></div>
+<div id="qmRecv"><div class="bx"><div class="tx" id="qmRtx"></div><img id="qmRimg" alt=""><video id="qmRvid" controls playsinline></video><audio id="qmRaud" controls></audio><button id="qmOk">OK</button></div></div>
 <script>
 /* ===== رسالة حمراء لمستخدم معيّن: الضغط على دائرته ← تظهر الرسالة بالأحمر على شاشته (عبر ala_store, kind='msg') ===== */
 (function(){
@@ -6596,18 +6598,48 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     fr.onerror=function(){ photoBusy=false; alert('⚠️ تعذّرت قراءة الصورة / Lecture impossible'); };
     fr.readAsDataURL(f);
   };
+  /* ----- 🎥 فيديو قصير (MediaRecorder) : حتى 8 ثوانٍ، دقة منخفضة، يُرسل كـ data-URL داخل نفس الرسالة ----- */
+  var vRec=null, vStream=null, vChunks=[], vTimer=null, videoData=null, vBusy=false, VMAX=8;
+  function vidReset(){ videoData=null; vBusy=false; var l=$('qmVlive'),v=$('qmVprev'); l.style.display='none'; l.srcObject=null; v.style.display='none'; v.removeAttribute('src'); $('qmVid').classList.remove('on'); $('qmVid').textContent='🎥 فيديو / Vidéo'; }
+  function vidStop(){ clearInterval(vTimer); try{ if(vRec&&vRec.state!=='inactive') vRec.stop(); }catch(e){} }
+  async function vidStart(){
+    if(!navigator.mediaDevices||!window.MediaRecorder){ alert('⚠️ التسجيل غير مدعوم / Enregistrement non supporté'); return; }
+    try{ vStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:480},height:{ideal:360},frameRate:{ideal:15}},audio:true}); }
+    catch(e){ alert('⚠️ الكاميرا مرفوضة / Caméra refusée'); return; }
+    var mt=['video/webm;codecs=vp8,opus','video/webm','video/mp4'].filter(function(t){ return MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t); })[0];
+    vChunks=[]; videoData=null; vBusy=true;
+    try{ vRec=new MediaRecorder(vStream,mt?{mimeType:mt,videoBitsPerSecond:200000,audioBitsPerSecond:24000}:{videoBitsPerSecond:200000,audioBitsPerSecond:24000}); }catch(e){ vRec=new MediaRecorder(vStream); }
+    vRec.ondataavailable=function(e){ if(e.data&&e.data.size) vChunks.push(e.data); };
+    vRec.onstop=function(){
+      try{ vStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
+      $('qmVid').classList.remove('on'); $('qmVid').textContent='🔁 إعادة / Refaire'; $('qmVlive').style.display='none'; $('qmVlive').srcObject=null;
+      var blob=new Blob(vChunks,{type:vRec.mimeType||mt||'video/webm'});
+      if(!blob.size){ vBusy=false; $('qmInfo').textContent=''; return; }
+      var fr=new FileReader();
+      fr.onload=function(){ videoData=fr.result; vBusy=false; var v=$('qmVprev'); v.src=videoData; v.style.display='block'; $('qmInfo').textContent='🎥 '+Math.round(blob.size/1024)+' KB'; };
+      fr.onerror=function(){ vBusy=false; };
+      fr.readAsDataURL(blob);
+    };
+    var l=$('qmVlive'); l.srcObject=vStream; l.style.display='block'; try{ l.play(); }catch(e){}
+    vRec.start(); var n=0; $('qmVid').classList.add('on'); $('qmVid').textContent='⏹ إيقاف / Stop'; $('qmVprev').style.display='none';
+    $('qmInfo').textContent='🎥 0 / '+VMAX+' s';
+    vTimer=setInterval(function(){ n++; $('qmInfo').textContent='🎥 '+n+' / '+VMAX+' s'; if(n>=VMAX) vidStop(); },1000);
+  }
+  $('qmVid').onclick=function(){ if(vRec&&vRec.state==='recording') vidStop(); else { vidReset(); vidStart(); } };
   window.qMsgOpen=function(id,name,voice){
-    target=id; tgtName=name||id; $('qmTxt').value=''; recReset(); photoReset(); setIcon(voice); $('qmSend').style.display='flex';
+    target=id; tgtName=name||id; $('qmTxt').value=''; recReset(); photoReset(); vidStop(); vidReset(); setIcon(voice); $('qmSend').style.display='flex';
     if(voice) setTimeout(function(){ $('qmRec').click(); },80); else setTimeout(function(){ try{ $('qmTxt').focus(); }catch(e){} },50);
   };
-  $('qmCancel').onclick=function(){ recStop(); recReset(); photoReset(); $('qmSend').style.display='none'; };
+  $('qmCancel').onclick=function(){ recStop(); recReset(); photoReset(); vidStop(); vidReset(); $('qmSend').style.display='none'; };
   $('qmGo').onclick=async function(){
     if(rec&&rec.state==='recording'){ recStop(); await new Promise(function(r){ setTimeout(r,400); }); }
-    if(photoBusy){ alert('⏳ الصورة قيد المعالجة / Photo en préparation, réessayez'); return; }
-    var t=$('qmTxt').value.trim(); if((!t&&!audioData&&!photoData)||!target) return;
+    if(vRec&&vRec.state==='recording'){ vidStop(); await new Promise(function(r){ setTimeout(r,600); }); }
+    if(photoBusy||vBusy){ alert('⏳ الصورة قيد المعالجة / Photo en préparation, réessayez'); return; }
+    var t=$('qmTxt').value.trim(); if((!t&&!audioData&&!photoData&&!videoData)||!target) return;
     var b=$('qmGo'); b.disabled=true;
     try{
       var dd={text:t,t:Date.now(),id:Math.random().toString(36).slice(2)}; if(audioData) dd.audio=audioData; if(photoData){ dd.photo=photoData; if(!t) dd.text='📷 Photo'; }
+      if(videoData){ dd.video=videoData; if(!t&&!photoData) dd.text='🎥 Vidéo'; }
       var body=JSON.stringify([{kind:'msg',key:target,data:dd,updated_at:new Date().toISOString()}]);
       var lab=b.textContent;
       var r=await new Promise(function(res,rej){
@@ -6621,28 +6653,34 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
       b.textContent=lab;
       var why=''; if(!r.ok){ why='\n'+r.txt.slice(0,200); }
       alert(r.ok?'✅ تم الإرسال / Envoyé':'⚠️ فشل الإرسال / Échec ('+r.status+')'+why+(photoData?'\n📷 '+Math.round(photoData.length*0.75/1024)+' KB':''));
-      if(r.ok){ recReset(); photoReset(); $('qmSend').style.display='none'; }
+      if(r.ok){ recReset(); photoReset(); vidReset(); $('qmSend').style.display='none'; }
     }catch(e){ b.textContent='إرسال / Envoyer'; alert('⚠️ '+e.message+(photoData?'  📷 '+Math.round(photoData.length*0.75/1024)+' KB':'')); }
     b.disabled=false;
   };
   /* ----- الاستقبال: تستمع هذه الصفحة لرسائل موجّهة إلى معرّف جهازها ----- */
   var seen=''; try{ seen=localStorage.getItem('qm_seen')||''; }catch(e){}
   function show(d){
-    $('qmRtx').textContent=(d.photo?'📷 ':d.audio?'🎤 ':'✉️ ')+((d.photo&&d.text==='📷 Photo')?'':(d.text||''));
+    $('qmRtx').textContent=(d.video?'🎥 ':d.photo?'📷 ':d.audio?'🎤 ':'✉️ ')+(((d.photo&&d.text==='📷 Photo')||(d.video&&d.text==='🎥 Vidéo'))?'':(d.text||''));
+    var vv=$('qmRvid'); if(d.video){ vv.src=d.video; vv.style.display='block'; try{ var vp=vv.play(); if(vp&&vp.catch) vp.catch(function(){}); }catch(e){} } else { vv.pause(); vv.removeAttribute('src'); vv.style.display='none'; }
     var pi=$('qmRimg'); if(d.photo){ pi.src=d.photo; pi.style.display='block'; } else { pi.removeAttribute('src'); pi.style.display='none'; } $('qmRecv').style.display='flex';
     var a=$('qmRaud'); if(d.audio){ a.src=d.audio; a.style.display='block'; try{ var pp=a.play(); if(pp&&pp.catch) pp.catch(function(){}); }catch(e){} } else { a.removeAttribute('src'); a.style.display='none'; }
     try{ if(navigator.vibrate) navigator.vibrate([300,150,300,150,600]); }catch(e){}
   }
-  $('qmOk').onclick=function(){ try{ $('qmRaud').pause(); }catch(e){} $('qmRecv').style.display='none'; };
+  $('qmOk').onclick=function(){ try{ $('qmRaud').pause(); $('qmRvid').pause(); }catch(e){} $('qmRecv').style.display='none'; };
   window.qMsgListen=function(ids){
     ids=[].concat(ids).filter(Boolean); if(!ids.length) return;
     async function poll(){
       try{
         var q=ids.map(function(i){return 'key.eq.'+encodeURIComponent(i);}).join(',');
-        var r=await fetch(URL_+'?kind=eq.msg&or=('+q+')&select=key,data&limit=5',{headers:{apikey:MKEY}});
+        var r=await fetch(URL_+'?kind=eq.msg&or=('+q+')&select=key,mid:data->>id,mt:data->>t&limit=5',{headers:{apikey:MKEY}});
         if(!r.ok) return; var rows=await r.json();
-        rows.forEach(function(x){ var d=x.data; if(!d||!(d.text||d.audio||d.photo)||!d.id||d.id===seen||Math.abs(Date.now()-d.t)>30*60000) return;
-          seen=d.id; try{ localStorage.setItem('qm_seen',seen); }catch(e){} show(d); });
+        for(var i=0;i<rows.length;i++){ var x=rows[i];
+          if(!x.mid||x.mid===seen||Math.abs(Date.now()-Number(x.mt))>30*60000) continue;
+          var r2=await fetch(URL_+'?kind=eq.msg&key=eq.'+encodeURIComponent(x.key)+'&select=data&limit=1',{headers:{apikey:MKEY}});
+          if(!r2.ok) continue; var full=await r2.json(); var d=full[0]&&full[0].data;
+          if(!d||!(d.text||d.audio||d.photo||d.video)||!d.id||d.id===seen) continue;
+          seen=d.id; try{ localStorage.setItem('qm_seen',seen); }catch(e){} show(d);
+        }
       }catch(e){}
     }
     setInterval(poll,3000); poll();
