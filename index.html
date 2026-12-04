@@ -6608,7 +6608,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     try{ vStream=await navigator.mediaDevices.getUserMedia({video:vc,audio:true}); }
     catch(e){ try{ vStream=await navigator.mediaDevices.getUserMedia({video:vc,audio:false}); }
       catch(e2){ alert('⚠️ الكاميرا مرفوضة / Caméra refusée ('+(e2.name||'')+')'); return; } }
-    var mt=['video/webm;codecs=vp8,opus','video/webm','video/mp4'].filter(function(t){ return MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t); })[0];
+    var mt=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8,opus','video/webm'].filter(function(t){ return MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t); })[0];
     vChunks=[]; videoData=null; vBusy=true;
     try{ vRec=new MediaRecorder(vStream,mt?{mimeType:mt,videoBitsPerSecond:200000,audioBitsPerSecond:24000}:{videoBitsPerSecond:200000,audioBitsPerSecond:24000}); }catch(e){ vRec=new MediaRecorder(vStream); }
     vRec.ondataavailable=function(e){ if(e.data&&e.data.size) vChunks.push(e.data); };
@@ -6663,7 +6663,9 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   var seen=''; try{ seen=localStorage.getItem('qm_seen')||''; }catch(e){}
   function show(d){
     $('qmRtx').textContent=(d.video?'🎥 ':d.photo?'📷 ':d.audio?'🎤 ':'✉️ ')+(((d.photo&&d.text==='📷 Photo')||(d.video&&d.text==='🎥 Vidéo'))?'':(d.text||''));
-    var vv=$('qmRvid'); if(d.video){ vv.src=d.video; vv.style.display='block'; try{ var vp=vv.play(); if(vp&&vp.catch) vp.catch(function(){}); }catch(e){} } else { vv.pause(); vv.removeAttribute('src'); vv.style.display='none'; }
+    var vv=$('qmRvid'); if(d.video){ vv.setAttribute('playsinline',''); vv.setAttribute('webkit-playsinline',''); vv.preload='auto'; vv.muted=false; vv.src=d.video; vv.style.display='block';
+      vv.onerror=function(){ $('qmRtx').textContent+='  ⚠️ صيغة الفيديو غير مدعومة على هذا الجهاز / format vidéo non supporté sur cet appareil'; };
+      try{ vv.load(); var vp=vv.play(); if(vp&&vp.catch) vp.catch(function(){ try{ vv.muted=true; var v2=vv.play(); if(v2&&v2.catch) v2.catch(function(){}); }catch(e){} }); }catch(e){} } else { vv.pause(); vv.removeAttribute('src'); vv.style.display='none'; }
     var pi=$('qmRimg'); if(d.photo){ pi.src=d.photo; pi.style.display='block'; } else { pi.removeAttribute('src'); pi.style.display='none'; } $('qmRecv').style.display='flex';
     var a=$('qmRaud'); if(d.audio){ a.src=d.audio; a.style.display='block'; try{ var pp=a.play(); if(pp&&pp.catch) pp.catch(function(){}); }catch(e){} } else { a.removeAttribute('src'); a.style.display='none'; }
     try{ if(navigator.vibrate) navigator.vibrate([300,150,300,150,600]); }catch(e){}
