@@ -6599,6 +6599,14 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     fr.readAsDataURL(f);
   };
   /* ----- 🎥 فيديو قصير (MediaRecorder) : حتى 8 ثوانٍ، دقة منخفضة، يُرسل كـ data-URL داخل نفس الرسالة ----- */
+  var lastBlobUrl=null;
+  function dataToBlobUrl(du){
+    try{ var i=du.indexOf(','), head=du.slice(5,i), mime=head.split(';')[0]||'video/mp4', bin=atob(du.slice(i+1)), n=bin.length, u=new Uint8Array(n);
+      for(var k=0;k<n;k++) u[k]=bin.charCodeAt(k);
+      if(lastBlobUrl){ try{ URL.revokeObjectURL(lastBlobUrl); }catch(e){} }
+      lastBlobUrl=URL.createObjectURL(new Blob([u],{type:mime})); return lastBlobUrl; }catch(e){ return du; }
+  }
+  function dataMime(du){ try{ return du.slice(5,du.indexOf(';')); }catch(e){ return '?'; } }
   var vRec=null, vStream=null, vChunks=[], vTimer=null, videoData=null, vBusy=false, VMAX=8;
   function vidReset(){ videoData=null; vBusy=false; var l=$('qmVlive'),v=$('qmVprev'); l.style.display='none'; l.srcObject=null; v.style.display='none'; v.removeAttribute('src'); $('qmVid').classList.remove('on'); $('qmVid').textContent='🎥 فيديو / Vidéo'; }
   function vidStop(){ clearInterval(vTimer); try{ if(vRec&&vRec.state!=='inactive') vRec.stop(); }catch(e){} }
@@ -6618,7 +6626,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
       var blob=new Blob(vChunks,{type:(vRec.mimeType||mt||'video/webm').split(';')[0]});
       if(!blob.size){ vBusy=false; $('qmInfo').textContent=''; return; }
       var fr=new FileReader();
-      fr.onload=function(){ videoData=fr.result; vBusy=false; var v=$('qmVprev'); v.src=videoData; v.style.display='block'; $('qmInfo').textContent='🎥 '+Math.round(blob.size/1024)+' KB'; };
+      fr.onload=function(){ videoData=fr.result; vBusy=false; var v=$('qmVprev'); v.setAttribute('playsinline',''); v.src=dataToBlobUrl(videoData); v.style.display='block'; $('qmInfo').textContent='🎥 '+Math.round(blob.size/1024)+' KB · '+dataMime(videoData).replace('video/',''); };
       fr.onerror=function(){ vBusy=false; };
       fr.readAsDataURL(blob);
     };
@@ -6663,8 +6671,8 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   var seen=''; try{ seen=localStorage.getItem('qm_seen')||''; }catch(e){}
   function show(d){
     $('qmRtx').textContent=(d.video?'🎥 ':d.photo?'📷 ':d.audio?'🎤 ':'✉️ ')+(((d.photo&&d.text==='📷 Photo')||(d.video&&d.text==='🎥 Vidéo'))?'':(d.text||''));
-    var vv=$('qmRvid'); if(d.video){ vv.setAttribute('playsinline',''); vv.setAttribute('webkit-playsinline',''); vv.preload='auto'; vv.muted=false; vv.src=d.video; vv.style.display='block';
-      vv.onerror=function(){ $('qmRtx').textContent+='  ⚠️ صيغة الفيديو غير مدعومة على هذا الجهاز / format vidéo non supporté sur cet appareil'; };
+    var vv=$('qmRvid'); if(d.video){ vv.setAttribute('playsinline',''); vv.setAttribute('webkit-playsinline',''); vv.preload='auto'; vv.muted=false; vv.src=dataToBlobUrl(d.video); vv.style.display='block';
+      vv.onerror=function(){ $('qmRtx').textContent+='  ⚠️ صيغة الفيديو غير مدعومة / format non supporté ['+dataMime(d.video)+', '+Math.round(d.video.length*0.75/1024)+' KB]'; };
       try{ vv.load(); var vp=vv.play(); if(vp&&vp.catch) vp.catch(function(){ try{ vv.muted=true; var v2=vv.play(); if(v2&&v2.catch) v2.catch(function(){}); }catch(e){} }); }catch(e){} } else { vv.pause(); vv.removeAttribute('src'); vv.style.display='none'; }
     var pi=$('qmRimg'); if(d.photo){ pi.src=d.photo; pi.style.display='block'; } else { pi.removeAttribute('src'); pi.style.display='none'; } $('qmRecv').style.display='flex';
     var a=$('qmRaud'); if(d.audio){ a.src=d.audio; a.style.display='block'; try{ var pp=a.play(); if(pp&&pp.catch) pp.catch(function(){}); }catch(e){} } else { a.removeAttribute('src'); a.style.display='none'; }
