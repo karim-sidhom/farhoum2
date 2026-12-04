@@ -6604,8 +6604,10 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   function vidStop(){ clearInterval(vTimer); try{ if(vRec&&vRec.state!=='inactive') vRec.stop(); }catch(e){} }
   async function vidStart(){
     if(!navigator.mediaDevices||!window.MediaRecorder){ alert('⚠️ التسجيل غير مدعوم / Enregistrement non supporté'); return; }
-    try{ vStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:480},height:{ideal:360},frameRate:{ideal:15}},audio:true}); }
-    catch(e){ alert('⚠️ الكاميرا مرفوضة / Caméra refusée'); return; }
+    var vc={facingMode:{ideal:'environment'},width:{ideal:480},height:{ideal:360},frameRate:{ideal:15}};
+    try{ vStream=await navigator.mediaDevices.getUserMedia({video:vc,audio:true}); }
+    catch(e){ try{ vStream=await navigator.mediaDevices.getUserMedia({video:vc,audio:false}); }
+      catch(e2){ alert('⚠️ الكاميرا مرفوضة / Caméra refusée ('+(e2.name||'')+')'); return; } }
     var mt=['video/webm;codecs=vp8,opus','video/webm','video/mp4'].filter(function(t){ return MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t); })[0];
     vChunks=[]; videoData=null; vBusy=true;
     try{ vRec=new MediaRecorder(vStream,mt?{mimeType:mt,videoBitsPerSecond:200000,audioBitsPerSecond:24000}:{videoBitsPerSecond:200000,audioBitsPerSecond:24000}); }catch(e){ vRec=new MediaRecorder(vStream); }
@@ -6613,7 +6615,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     vRec.onstop=function(){
       try{ vStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
       $('qmVid').classList.remove('on'); $('qmVid').textContent='🔁 إعادة / Refaire'; $('qmVlive').style.display='none'; $('qmVlive').srcObject=null;
-      var blob=new Blob(vChunks,{type:vRec.mimeType||mt||'video/webm'});
+      var blob=new Blob(vChunks,{type:(vRec.mimeType||mt||'video/webm').split(';')[0]});
       if(!blob.size){ vBusy=false; $('qmInfo').textContent=''; return; }
       var fr=new FileReader();
       fr.onload=function(){ videoData=fr.result; vBusy=false; var v=$('qmVprev'); v.src=videoData; v.style.display='block'; $('qmInfo').textContent='🎥 '+Math.round(blob.size/1024)+' KB'; };
@@ -6673,7 +6675,9 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
       try{
         var q=ids.map(function(i){return 'key.eq.'+encodeURIComponent(i);}).join(',');
         var r=await fetch(URL_+'?kind=eq.msg&or=('+q+')&select=key,mid:data->>id,mt:data->>t&limit=5',{headers:{apikey:MKEY}});
-        if(!r.ok) return; var rows=await r.json();
+        if(!r.ok){ var rf=await fetch(URL_+'?kind=eq.msg&or=('+q+')&select=key,data&limit=5',{headers:{apikey:MKEY}}); if(!rf.ok) return; var full0=await rf.json();
+          full0.forEach(function(x){ var d=x.data; if(!d||!(d.text||d.audio||d.photo||d.video)||!d.id||d.id===seen||Math.abs(Date.now()-d.t)>30*60000) return; seen=d.id; try{ localStorage.setItem('qm_seen',seen); }catch(e){} show(d); }); return; }
+        var rows=await r.json();
         for(var i=0;i<rows.length;i++){ var x=rows[i];
           if(!x.mid||x.mid===seen||Math.abs(Date.now()-Number(x.mt))>30*60000) continue;
           var r2=await fetch(URL_+'?kind=eq.msg&key=eq.'+encodeURIComponent(x.key)+'&select=data&limit=1',{headers:{apikey:MKEY}});
