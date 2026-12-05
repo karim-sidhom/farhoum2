@@ -6958,7 +6958,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   /* micro avec délai maximum (12 s) : plus de bouton « mort » si le navigateur ne répond pas */
   function getMediaT(wantV){
     return new Promise(function(res,rej){
-      var done=false, to=setTimeout(function(){ if(done) return; done=true; rej({name:'Timeout'}); },12000);
+      var done=false, to=setTimeout(function(){ if(done) return; done=true; rej({name:'Timeout'}); },25000);
       if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ clearTimeout(to); done=true; rej({name:'NoMediaDevices'}); return; }
       getMedia(wantV).then(function(r){ clearTimeout(to); if(done){ r.stream.getTracks().forEach(function(t){ t.stop(); }); return; } done=true; res(r); },
                            function(e){ clearTimeout(to); if(done) return; done=true; rej(e); });
@@ -7085,6 +7085,22 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 
   /* ---------- الاستماع الدائم لمكالماتي / écoute permanente des appels entrants ---------- */
   function start(){ var id=me(); if(!id){ setTimeout(start,1000); return; } perm=Chan(id,onSig); }
+  /* 🎙️ autorisation du micro demandée UNE SEULE FOIS, au premier toucher après l'ouverture de l'appli (le micro est coupé aussitôt) */
+  var micWarmed=false;
+  function micWarm(){
+    if(micWarmed) return; micWarmed=true;
+    try{ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) return;
+      navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){ st.getTracks().forEach(function(t){ t.stop(); }); }).catch(function(){});
+    }catch(e){}
+  }
+  function micWarmInit(){
+    function attach(){ var go=function(){ document.removeEventListener('click',go,true); document.removeEventListener('touchend',go,true); micWarm(); };
+      document.addEventListener('click',go,true); document.addEventListener('touchend',go,true); }
+    try{ if(navigator.permissions&&navigator.permissions.query){
+      navigator.permissions.query({name:'microphone'}).then(function(p){ if(p.state==='prompt') attach(); }).catch(attach); return; } }catch(e){}
+    attach();
+  }
+  micWarmInit();
   start();
 })();
 </script>
