@@ -6812,6 +6812,8 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
     {urls:'turns:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}]};
   var $=function(i){ return document.getElementById(i); };
+  var LOG=[];
+  function lg(c){ var l=LOG[LOG.length-1]; if(l&&l.split('×')[0]===c){ LOG[LOG.length-1]=c+'×'+((parseInt(l.split('×')[1],10)||1)+1); } else LOG.push(c); if(LOG.length>16) LOG.shift(); try{ var e=$('vcVer'); if(e) e.textContent='appels v6 · '+LOG.join(' '); }catch(x){} }
   function me(){ var v=window.__shkDev; if(v) return v; try{ return localStorage.getItem('shk_dev')||''; }catch(e){ return ''; } }
   function san(x){ return String(x).replace(/[^A-Za-z0-9_-]/g,'_'); }
   function uid(){ return Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); }
@@ -6862,6 +6864,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   }
   function tx(to,o,chan){
     o.from=me(); o.to=to; o.sid=o.sid||S.sid; o.i=uid();
+    lg('→'+o.t);
     try{ (chan||S.chan||perm).send(o); }catch(e){}
     var ob=outBox[to]; if(!ob||ob.sid!==o.sid){ ob=outBox[to]={sid:o.sid,key:to+'~'+me(),m:[]}; }
     ob.m.push(o); if(ob.m.length>40) ob.m.shift(); dbFlush(ob);
@@ -6949,6 +6952,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 
   /* ---------- نهاية المكالمة / fin d'appel ---------- */
   function cleanup(msg){
+    if(msg) lg('✖'+String(msg).split('/').pop().trim().slice(0,22));
     ringStop(); clearTimeout(S.tmo); clearInterval(S.resend); clearInterval(S.tick); clearTimeout(S.disc);
     if(S.pc){ S.pc.onconnectionstatechange=null; S.pc.onicecandidate=null; S.pc.ontrack=null; try{ S.pc.close(); }catch(e){} }
     if(S.stream){ S.stream.getTracks().forEach(function(t){ t.stop(); }); }
@@ -6978,7 +6982,6 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     S.chan=Chan(dev,onSig); ui(); takeWL();
     var ring=function(){ tx(dev,{t:'ring',name:S.myName,v:S.video?1:0}); };
     ring(); S.resend=setInterval(ring,3000);
-    S.tmo=setTimeout(function(){ if(S.st==='calling'){ tx(dev,{t:'cancel'}); cleanup('📵 لا يوجد رد / Pas de réponse'); } },45000);
   };
 
   /* ---------- المُجيب / appelé ---------- */
@@ -6989,21 +6992,20 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     try{
       var gp=getMedia(S.video);
       gp.then(function(x){ if(late&&x&&x.stream) x.stream.getTracks().forEach(function(t){ t.stop(); }); },function(){});
-      r=await Promise.race([gp,new Promise(function(_,rej){ setTimeout(function(){ late=true; rej(new Error('timeout')); },12000); })]);
+      r=await gp;
     }catch(e){ r={stream:null,video:false}; }
     if(S.st!=='ringing'){ if(r.stream) r.stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     clearTimeout(S.tmo); S.stream=r.stream; S.hasCam=r.video; $('vcLocal').srcObject=r.video?r.stream:null; S.st='connecting'; ui(); takeWL();
     tx(S.peer,{t:'accept'});
-    S.tmo=setTimeout(function(){ if(S.st==='connecting'){ tx(S.peer,{t:'bye'}); cleanup('⚠️ تعذّر الربط / Liaison impossible'); } },25000);
   }
 
   function onSig(o){
     if(!o||!o.i||o.to!==me()||o.from===me()) return;
     if(seen[o.i]) return; seen[o.i]=1; if(++seenN>3000){ seen={}; seenN=0; seen[o.i]=1; }
+    lg('←'+o.t);
     if(o.t==='ring'){
       if(S.st!=='idle'){ if(o.sid!==S.sid) tx(o.from,{t:'busy',sid:o.sid},perm); return; }
       S.st='ringing'; S.role='callee'; S.peer=o.from; S.sid=o.sid; S.name=String(o.name||'').trim(); S.chan=perm; S.video=!!o.v;
-      S.tmo=setTimeout(function(){ if(S.st==='ringing') cleanup('📵 مكالمة فائتة / Appel manqué'); },45000);
       if(AUTO_ANSWER){ ui(); var _sid=o.sid; setTimeout(function(){ if(S.st==='ringing'&&S.sid===_sid) accept(); },400); }
       else { ringStart(); ui(); }
       return;
@@ -7047,14 +7049,13 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
         clearTimeout(S.tmo); clearTimeout(S.disc);
         if(S.st!=='live'){ S.st='live'; S.t0=Date.now(); S.tick=setInterval(function(){ var e=$('vcSub'); if(S.st==='live'&&e) e.textContent=timeTxt(); },500); }
         ui();
-      } else if(s==='disconnected'){ clearTimeout(S.disc); S.disc=setTimeout(function(){ if(S.pc===pc&&pc.connectionState!=='connected') fail(); },15000); }
+      } else if(s==='disconnected'){ clearTimeout(S.disc); }
       else if(s==='failed'){ fail(); }
     };
   }
   async function startOffer(){
     try{ mkPc(); var o=await S.pc.createOffer(); await S.pc.setLocalDescription(o); tx(S.peer,{t:'offer',sdp:{type:o.type,sdp:o.sdp}}); }
     catch(e){ fail(); }
-    S.tmo=setTimeout(function(){ if(S.st==='connecting'){ tx(S.peer,{t:'bye'}); cleanup('⚠️ تعذّر الربط / Liaison impossible'); } },25000);
   }
   async function answerOffer(o){
     try{
@@ -7072,34 +7073,25 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 
 
 <script>
-/* ===== 🎤 bouton micro : demande l'autorisation du micro (comme le bouton GPS) ===== */
+/* ===== 📍 le bouton GPS demande aussi l'autorisation du micro ===== */
 (function(){
-  var b=document.createElement('button'); b.id='micBtn'; b.type='button'; b.textContent='🎤'; b.title='تفعيل الميكروفون / Activer le micro';
-  var bar=document.getElementById('bar'), sat=document.getElementById('sat');
-  if(sat&&sat.parentNode) sat.parentNode.insertBefore(b,sat.nextSibling); else if(bar) bar.appendChild(b); else return;
   var t=document.createElement('div');
   t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));z-index:100002;background:#0d1a6eF2;color:#fff;border:1px solid #d4af37;border-radius:12px;padding:8px 14px;font:13px system-ui,sans-serif;max-width:calc(100vw - 32px);text-align:center;display:none;direction:rtl';
   document.body.appendChild(t);
   var tm; function say(m){ t.textContent=m; t.style.display='block'; clearTimeout(tm); tm=setTimeout(function(){ t.style.display='none'; },4500); }
-  function mark(ok){ b.style.background=ok?'#1fb35a':''; b.style.color=ok?'#fff':''; }
-  try{ if(navigator.permissions&&navigator.permissions.query) navigator.permissions.query({name:'microphone'}).then(function(p){ mark(p.state==='granted'); p.onchange=function(){ mark(p.state==='granted'); }; }).catch(function(){}); }catch(e){}
-  b.onclick=async function(){
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ say('⚠️ المتصفح لا يدعم الميكروفون (HTTPS؟) / Micro non disponible (HTTPS ?)'); return; }
-    try{
-      var st=await navigator.mediaDevices.getUserMedia({audio:true});
-      st.getTracks().forEach(function(x){ x.stop(); });
-      mark(true); say('✅ الميكروفون مفعّل / Micro activé');
-    }catch(e){
-      mark(false);
+  function askMic(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ say('⚠️ Micro non disponible (HTTPS ?)'); return; }
+    navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){ st.getTracks().forEach(function(x){ x.stop(); }); }).catch(function(e){
       var n=(e&&e.name)||'';
-      if(n==='NotAllowedError') say('🚫 الميكروفون محظور: فعّله من إعدادات المتصفح للموقع / Micro bloqué : autorisez-le dans les réglages du navigateur pour ce site');
-      else if(n==='NotFoundError') say('⚠️ لا يوجد ميكروفون / Aucun micro trouvé');
-      else say('⚠️ '+(n||'خطأ / Erreur'));
-    }
-  };
+      if(n==='NotAllowedError') say('🚫 الميكروفون محظور / Micro bloqué : autorisez-le dans les réglages du navigateur pour ce site');
+      else if(n==='NotFoundError') say('⚠️ Aucun micro trouvé');
+    });
+  }
+  function hook(){ var g=document.getElementById('meBtn'); if(!g) return false; if(!g._mic){ g._mic=1; g.addEventListener('click',askMic); } return true; }
+  if(!hook()){ var n=0, iv=setInterval(function(){ if(hook()||++n>20) clearInterval(iv); },500); }
 })();
 </script>
 
-<div id="vcVer" style="position:fixed;left:6px;bottom:calc(4px + env(safe-area-inset-bottom));z-index:100003;font:700 10px system-ui,sans-serif;color:#fff;background:#0d1a6eCC;border:1px solid #d4af37;border-radius:6px;padding:1px 5px;pointer-events:none">appels v5 · décroche auto</div>
+<div id="vcVer" style="position:fixed;left:6px;bottom:calc(4px + env(safe-area-inset-bottom));z-index:100003;font:700 10px system-ui,sans-serif;color:#fff;background:#0d1a6eCC;border:1px solid #d4af37;border-radius:6px;padding:1px 5px;pointer-events:none;max-width:calc(100vw - 12px);white-space:normal;line-height:1.3">appels v6</div>
 </body>
 </html>
