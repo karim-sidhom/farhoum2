@@ -6822,7 +6822,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   var S={st:'idle',peer:'',name:'',sid:'',role:'',pc:null,stream:null,pend:[],muted:false,chan:null,ringT:null,tmo:null,resend:null,tick:null,t0:0,disc:null,video:false,hasCam:false,camOff:false,facing:'user',rv:false,note:''};
   var perm=null, seen={}, seenN=0, wl=null, actx=null, ref=0;
   var D={l:{},r:0,ice:'',err:''};
-  function dbgShow(){ try{ if(S.st!=='connecting') return; var e=$('vcSub'); if(!e) return; var t=Object.keys(D.l).map(function(k){ return k+':'+D.l[k]; }).join(' ')||'aucun'; e.textContent='⏳ Liaison… | local ['+t+'] | reçus '+D.r+' | ice '+(D.ice||'-')+(D.err?' | err '+D.err:''); }catch(x){} }
+  function dbgShow(){ try{ if(S.st!=='connecting') return; var e=$('vcSub'); if(!e) return; var t=Object.keys(D.l).map(function(k){ return k+':'+D.l[k]; }).join(' ')||'aucun'; e.textContent='⏳ Liaison… | local ['+t+'] | reçus '+D.r+' | ice '+(D.ice||'-')+' | collecte '+(D.gs||'-')+(D.err?' | err '+D.err:''); }catch(x){} }
 
   /* ---------- قناة Realtime (Broadcast) ---------- */
   function Chan(name,onmsg){
@@ -7028,7 +7028,8 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     var pc=S.pc=new RTCPeerConnection(ICE);
     D={l:{},r:0,ice:'',err:''};
     pc.oniceconnectionstatechange=function(){ D.ice=pc.iceConnectionState; dbgShow(); };
-    pc.onicecandidateerror=function(e){ D.err=(e&&e.errorCode)||'?'; dbgShow(); };
+    pc.onicecandidateerror=function(e){ D.err=((e&&e.errorCode)||'?')+' '+String((e&&e.url)||'').replace(/^(turns?|stuns?):/,'').slice(0,28); dbgShow(); };
+    pc.onicegatheringstatechange=function(){ D.gs=pc.iceGatheringState; dbgShow(); };
     if(S.stream) S.stream.getTracks().forEach(function(t){ pc.addTrack(t,S.stream); });
     var hasA=!!(S.stream&&S.stream.getAudioTracks().length), hasV=!!(S.stream&&S.stream.getVideoTracks().length);
     if(!hasA){ try{ pc.addTransceiver('audio',{direction:'recvonly'}); }catch(e){} }
