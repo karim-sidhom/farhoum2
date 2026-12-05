@@ -6770,9 +6770,12 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 (function(){
   var HOST='dpmgtuhgwmnuhefwatbf.supabase.co', KEY='sb_publishable_cmj3m3go11BMP07E6SLUSw_Aw-c4R2U';
   var REST='https://'+HOST+'/rest/v1/ala_store', WSU='wss://'+HOST+'/realtime/v1/websocket?apikey='+KEY+'&vsn=1.0.0';
-  var ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}
-    /* لشبكات 4G الصارمة أضف خادم TURN / Réseaux 4G stricts : ajouter un serveur TURN ici
-       ,{urls:'turn:VOTRE_SERVEUR:3478',username:'USER',credential:'PASS'} */]};
+  var TURN_U='41ff6f6b6d91f4df7419d15d', TURN_C='pPDMSQHTQgybwi/B';
+  var ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.relay.metered.ca:80'},
+    {urls:'turn:global.relay.metered.ca:80',username:TURN_U,credential:TURN_C},
+    {urls:'turn:global.relay.metered.ca:80?transport=tcp',username:TURN_U,credential:TURN_C},
+    {urls:'turn:global.relay.metered.ca:443',username:TURN_U,credential:TURN_C},
+    {urls:'turns:global.relay.metered.ca:443?transport=tcp',username:TURN_U,credential:TURN_C}]};
   var $=function(i){ return document.getElementById(i); };
   function me(){ var v=window.__shkDev; if(v) return v; try{ return localStorage.getItem('shk_dev')||''; }catch(e){ return ''; } }
   function san(x){ return String(x).replace(/[^A-Za-z0-9_-]/g,'_'); }
