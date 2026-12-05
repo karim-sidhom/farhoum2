@@ -6817,6 +6817,8 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   /* ---------- حالة المكالمة / état de l'appel ---------- */
   var S={st:'idle',peer:'',name:'',sid:'',role:'',pc:null,stream:null,pend:[],muted:false,chan:null,ringT:null,tmo:null,resend:null,tick:null,t0:0,disc:null,video:false,hasCam:false,camOff:false,facing:'user',rv:false,note:''};
   var perm=null, seen={}, seenN=0, wl=null, actx=null, ref=0;
+  var D={l:{},r:0,ice:'',err:''};
+  function dbgShow(){ try{ if(S.st!=='connecting') return; var e=$('vcSub'); if(!e) return; var t=Object.keys(D.l).map(function(k){ return k+':'+D.l[k]; }).join(' ')||'aucun'; e.textContent='⏳ Liaison… | local ['+t+'] | reçus '+D.r+' | ice '+(D.ice||'-')+(D.err?' | err '+D.err:''); }catch(x){} }
 
   /* ---------- قناة Realtime (Broadcast) ---------- */
   function Chan(name,onmsg){
@@ -7002,7 +7004,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
       case 'bye': cleanup('📴 انتهت المكالمة / Appel terminé'); break;
       case 'offer': if(S.role==='callee'&&!S.pc) answerOffer(o); break;
       case 'answer': if(S.pc&&S.pc.signalingState==='have-local-offer') S.pc.setRemoteDescription({type:'answer',sdp:o.sdp.sdp}).then(flush).catch(function(){ fail(); }); break;
-      case 'ice': if(S.pc){ if(S.pc.remoteDescription&&S.pc.remoteDescription.type) S.pc.addIceCandidate(o.c).catch(function(){}); else S.pend.push(o.c); } break;
+      case 'ice': D.r++; dbgShow(); if(S.pc){ if(S.pc.remoteDescription&&S.pc.remoteDescription.type) S.pc.addIceCandidate(o.c).catch(function(){}); else S.pend.push(o.c); } break;
     }
   }
   function flush(){ var q=S.pend; S.pend=[]; q.forEach(function(c){ if(S.pc) S.pc.addIceCandidate(c).catch(function(){}); }); }
@@ -7011,8 +7013,11 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   /* ---------- WebRTC ---------- */
   function mkPc(){
     var pc=S.pc=new RTCPeerConnection(ICE);
+    D={l:{},r:0,ice:'',err:''};
+    pc.oniceconnectionstatechange=function(){ D.ice=pc.iceConnectionState; dbgShow(); };
+    pc.onicecandidateerror=function(e){ D.err=(e&&e.errorCode)||'?'; dbgShow(); };
     S.stream.getTracks().forEach(function(t){ pc.addTrack(t,S.stream); });
-    pc.onicecandidate=function(e){ if(e.candidate&&S.pc===pc) tx(S.peer,{t:'ice',c:e.candidate.toJSON?e.candidate.toJSON():e.candidate}); };
+    pc.onicecandidate=function(e){ if(e.candidate){ var m=/ typ (\w+)/.exec(e.candidate.candidate||''); var k=m?m[1]:'?'; D.l[k]=(D.l[k]||0)+1; dbgShow(); } if(e.candidate&&S.pc===pc) tx(S.peer,{t:'ice',c:e.candidate.toJSON?e.candidate.toJSON():e.candidate}); };
     pc.ontrack=function(e){
       var st=(e.streams&&e.streams[0])?e.streams[0]:new MediaStream([e.track]);
       var a=$('vcAudio'); if(a.srcObject!==st) a.srcObject=st;
