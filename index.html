@@ -5508,20 +5508,20 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   var SOS_TEL='53906104';
   try{ var _t=localStorage.getItem('sos_tel'); if(_t) SOS_TEL=_t; }catch(e){}
   function sosShowCall(on){ try{ sosCall.style.display=on?'flex':'none'; sosCall.innerHTML='<span style="font-size:30vmin;line-height:1">📞</span><span style="font-size:11vmin;margin-top:2vmin">'+SOS_TEL+'</span><button type="button" id="sosStopBtn" style="margin-top:5vmin;background:#fff;color:#e02424;border:0;border-radius:14px;padding:3vmin 8vmin;font:900 7vmin system-ui,sans-serif">🆘 HELP</button>'; var b=document.getElementById('sosStopBtn'); if(b) b.onclick=function(ev){ ev.stopPropagation(); sosAskStop(); }; }catch(e){} }
-  function sosStart(){
+  function sosStart(resume){
     /* HELP est prioritaire : il marche même pendant Street View, le tour du quartier ou sans position GPS */
     try{ if(tour) tourEnd(false); }catch(e){}
     try{ speechSynthesis.cancel(); }catch(e){}
     if(!meLast){ try{ start(); }catch(e){} }
-    sosUntil=Infinity; sosT0=Date.now(); try{ setMeSos(true); }catch(e){} sosPush(true); sosSirenStart();
+    sosUntil=Infinity; sosT0=Date.now(); try{ localStorage.setItem('sos_on','1'); }catch(e){} try{ setMeSos(true); }catch(e){} sosPush(true); sosSirenStart();
     try{ if(navigator.vibrate) navigator.vibrate([200,100,200,100,400]); }catch(e){}
     say('🆘 HELP — تم إرسال الاستغاثة / Alerte envoyée',6000);
     sosShowCall(true);
-    try{ location.href='tel:'+SOS_TEL; }catch(e){}
+    if(!resume){ try{ location.href='tel:'+SOS_TEL; }catch(e){} }
     clearInterval(sosIv);
     sosIv=setInterval(function(){ sosPush(true); sosSirenStart(); try{ if(navigator.vibrate) navigator.vibrate([400,150,400,150,800]); }catch(e){} },5000);
   }
-  function sosStop(){ sosUntil=0; clearInterval(sosIv); sosSirenStop(); try{ sosAsk.style.display='none'; }catch(e){} try{ if(navigator.vibrate) navigator.vibrate(0); }catch(e){} setMeSos(false); sosPush(false); sosShowCall(false); say('✅ تم إيقاف الاستغاثة',2500); }
+  function sosStop(){ sosUntil=0; try{ localStorage.removeItem('sos_on'); }catch(e){} clearInterval(sosIv); sosSirenStop(); try{ sosAsk.style.display='none'; }catch(e){} try{ if(navigator.vibrate) navigator.vibrate(0); }catch(e){} setMeSos(false); sosPush(false); sosShowCall(false); say('✅ تم إيقاف الاستغاثة',2500); }
   function onMotion(e){
     var a=e.accelerationIncludingGravity; if(!a||a.x==null) return;
     var g=Math.sqrt(a.x*a.x+a.y*a.y+a.z*a.z); if(g<SHK_G) return;
@@ -5624,6 +5624,13 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   document.addEventListener('touchend',askMotion,{once:true,passive:true});
   document.addEventListener('click',askMotion,{once:true});
   document.addEventListener('touchend',askMotion,{once:true,capture:true});
+  /* ===== 🔁 reprise automatique du SOS après rechargement / retour sur la page : il ne s'arrête que par la phrase de confirmation ===== */
+  function sosResume(){
+    try{ if(localStorage.getItem('sos_on')==='1' && !sosUntil) sosStart(true); }catch(e){}
+  }
+  setTimeout(sosResume,1500);
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) sosResume(); });
+  window.addEventListener('pageshow',function(){ setTimeout(sosResume,300); });
   /* استقبال استغاثات الآخرين */
   async function sosPoll(){
     if(typeof pdbOff!=='undefined'&&pdbOff) return;
