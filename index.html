@@ -6726,6 +6726,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
         b.textContent='⏳ 0%'; x.send(body);
       });
       b.textContent=lab;
+      if(r.ok){ try{ if(window.vcNudge) window.vcNudge(target); }catch(e){} }
       var why=''; if(!r.ok){ why='\n'+r.txt.slice(0,200); }
       alert(r.ok?'✅ تم الإرسال / Envoyé':'⚠️ فشل الإرسال / Échec ('+r.status+')'+why+(photoData?'\n📷 '+Math.round(photoData.length*0.75/1024)+' KB':''));
       if(r.ok){ recReset(); photoReset(); vidReset(); $('qmSend').style.display='none'; }
@@ -6762,7 +6763,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
         }
       }catch(e){}
     }
-    setInterval(poll,3000); poll();
+    window.qMsgPollNow=poll; setInterval(function(){ if(!document.hidden) poll(); },1500); document.addEventListener('visibilitychange',function(){ if(!document.hidden) poll(); }); poll();
   };
   /* معرّف هذا الجهاز في هذه الصفحة (shk_dev) + معرّف تطبيق Qitari إن وُجد في localStorage */
   var mine=[]; try{ mine.push(localStorage.getItem('shk_dev')); mine.push(localStorage.getItem('qitari_device_id')); mine.push(localStorage.getItem('device_id')); }catch(e){}
@@ -6828,7 +6829,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   var S={st:'idle',peer:'',name:'',sid:'',role:'',pc:null,stream:null,pend:[],muted:false,chan:null,ringT:null,tmo:null,resend:null,tick:null,t0:0,disc:null,video:false,hasCam:false,camOff:false,facing:'user',rv:false,note:''};
   var perm=null, seen={}, seenN=0, wl=null, actx=null, ref=0;
   var D={l:{},r:0,ice:'',err:''};
-  function dbgShow(){ try{ if(S.st!=='connecting') return; var e=$('vcSub'); if(!e) return; var t=Object.keys(D.l).map(function(k){ return k+':'+D.l[k]; }).join(' ')||'aucun'; e.textContent='⏳ Liaison… | local ['+t+'] | reçus '+D.r+' | ice '+(D.ice||'-')+(D.err?' | err '+D.err:''); }catch(x){} }
+  function dbgShow(){ try{ if(S.st!=='connecting') return; var e=$('vcSub'); if(!e) return; var t=Object.keys(D.l).map(function(k){ return k+':'+D.l[k]; }).join(' ')||'aucun'; e.textContent='⏳ Liaison… | local ['+t+'] | reçus '+D.r+' | ice '+(D.ice||'-')+(D.err?' | err '+D.err:'')+' | '+(S.chan&&S.chan.ok?'⚡ direct':'🐢 lent'); }catch(x){} }
 
   /* ---------- قناة Realtime (Broadcast) ---------- */
   function Chan(name,onmsg){
@@ -6872,6 +6873,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     var ob=outBox[to]; if(!ob||ob.sid!==o.sid){ ob=outBox[to]={sid:o.sid,key:to+'~'+me(),m:[]}; }
     ob.m.push(o); if(ob.m.length>40) ob.m.shift(); dbFlush(ob);
   }
+  window.vcNudge=function(to){ try{ if(!to||!me()) return; var c=Chan(to,function(){}); c.send({t:'nudge',to:to,from:me(),i:uid(),sid:'n'}); setTimeout(function(){ try{ c.close(); }catch(e){} },6000); }catch(e){} };
   var primed=false, pollBusy=false;
   async function poll(){
     if(pollBusy||!me()) return; pollBusy=true;
@@ -6889,7 +6891,8 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     }catch(e){}
     pollBusy=false;
   }
-  (function loop(){ poll(); setTimeout(loop,(S.st==='idle'||S.st==='live')?3000:700); })();
+  (function loop(){ poll(); setTimeout(loop,document.hidden?5000:(S.st==='idle'?1500:(S.st==='live'?2000:500))); })();
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) poll(); });
 
   /* ---------- الواجهة / interface ---------- */
   function btn(cls,txt,fn){ var b=document.createElement('button'); b.type='button'; b.className=cls; b.textContent=txt; b.onclick=fn; return b; }
@@ -6912,10 +6915,10 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     }
   }
   function timeTxt(){ var s=Math.floor((Date.now()-S.t0)/1000); return ('0'+Math.floor(s/60)).slice(-2)+':'+('0'+(s%60)).slice(-2); }
-  function flash(msg){
+  function flash(msg,ms){
     var c=$('vcCard'); if(S.st!=='idle') return;
     $('vcWho').textContent=msg; $('vcSub').textContent=''; $('vcSub').className=''; $('vcBtns').innerHTML=''; c.className=''; c.style.display='block';
-    clearTimeout(flash.t); flash.t=setTimeout(function(){ if(S.st==='idle') c.style.display='none'; },3500);
+    clearTimeout(flash.t); flash.t=setTimeout(function(){ if(S.st==='idle') c.style.display='none'; },ms||3500);
   }
   function toggleMute(){ S.muted=!S.muted; if(S.stream) S.stream.getAudioTracks().forEach(function(t){ t.enabled=!S.muted; }); ui(); }
   function toggleCam(){ S.camOff=!S.camOff; if(S.stream) S.stream.getVideoTracks().forEach(function(t){ t.enabled=!S.camOff; }); ui(); }
@@ -6952,16 +6955,35 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     if(wantV){ try{ return {stream:await navigator.mediaDevices.getUserMedia({audio:a,video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24}}}),video:true}; }catch(e){} }
     return {stream:await navigator.mediaDevices.getUserMedia({audio:a,video:false}),video:false};
   }
+  /* micro avec délai maximum (12 s) : plus de bouton « mort » si le navigateur ne répond pas */
+  function getMediaT(wantV){
+    return new Promise(function(res,rej){
+      var done=false, to=setTimeout(function(){ if(done) return; done=true; rej({name:'Timeout'}); },12000);
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ clearTimeout(to); done=true; rej({name:'NoMediaDevices'}); return; }
+      getMedia(wantV).then(function(r){ clearTimeout(to); if(done){ r.stream.getTracks().forEach(function(t){ t.stop(); }); return; } done=true; res(r); },
+                           function(e){ clearTimeout(to); if(done) return; done=true; rej(e); });
+    });
+  }
+  function micMsg(e){
+    var n=(e&&e.name)||'', d;
+    if(n==='NotAllowedError'||n==='SecurityError'||n==='PermissionDeniedError') d='Micro refusé : touche 🔒 près de l’adresse → Micro → Autoriser, puis recommence';
+    else if(n==='NotFoundError'||n==='OverconstrainedError') d='Aucun micro trouvé sur cet appareil';
+    else if(n==='NotReadableError'||n==='AbortError') d='Micro déjà utilisé par une autre appli : ferme-la';
+    else if(n==='Timeout') d='Le micro ne répond pas : vérifie l’autorisation du micro pour ce navigateur dans les réglages du téléphone';
+    else if(n==='NoMediaDevices') d='Micro indisponible ici : ouvre la page directement dans Chrome ou Safari (pas dans Facebook ou WhatsApp), en https';
+    else d='Micro impossible';
+    return '⚠️ الميكروفون / '+d+' ('+(n||'?')+')';
+  }
 
   /* ---------- نهاية المكالمة / fin d'appel ---------- */
-  function cleanup(msg){
+  function cleanup(msg,ms){
     ringStop(); clearTimeout(S.tmo); clearInterval(S.resend); clearInterval(S.tick); clearTimeout(S.disc);
     if(S.pc){ S.pc.onconnectionstatechange=null; S.pc.onicecandidate=null; S.pc.ontrack=null; try{ S.pc.close(); }catch(e){} }
     if(S.stream){ S.stream.getTracks().forEach(function(t){ t.stop(); }); }
     if(S.chan&&S.chan!==perm) S.chan.close();
     try{ $('vcAudio').srcObject=null; $('vcRemote').srcObject=null; $('vcLocal').srcObject=null; }catch(e){}
     S={st:'idle',peer:'',name:'',sid:'',role:'',pc:null,stream:null,pend:[],muted:false,chan:null,ringT:null,tmo:null,resend:null,tick:null,t0:0,disc:null,video:false,hasCam:false,camOff:false,facing:'user',rv:false,note:''};
-    dropWL(); ui(); if(msg) flash(msg);
+    dropWL(); ui(); if(msg) flash(msg,ms);
   }
   function hang(){
     var t=S.st==='calling'?'cancel':S.st==='ringing'?'decline':'bye';
@@ -6976,7 +6998,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     if(!dev){ flash('⚠️ معرّف غير معروف / Identifiant inconnu'); return; }
     if(S.st!=='idle'){ ui(); return; }
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.RTCPeerConnection){ flash('⚠️ المتصفح لا يدعم المكالمات / Navigateur non compatible'); return; }
-    var r; try{ r=await getMedia(!!video); }catch(e){ flash('⚠️ الميكروفون مرفوض / Micro refusé'); return; }
+    var r; try{ r=await getMediaT(!!video); }catch(e){ flash(micMsg(e),9000); return; }
     if(S.st!=='idle'){ r.stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     S.st='calling'; S.role='caller'; S.peer=dev; S.name=String(name||'').trim(); S.sid=uid(); S.stream=r.stream; S.myName=myName||'';
     S.video=r.video; S.hasCam=r.video; S.note=(video&&!r.video)?'(الكاميرا غير متاحة / caméra indisponible)':'';
@@ -6989,7 +7011,10 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 
   /* ---------- المُجيب / appelé ---------- */
   async function accept(){
-    var r; try{ r=await getMedia(S.video); }catch(e){ if(S.peer) tx(S.peer,{t:'decline'}); cleanup('⚠️ الميكروفون مرفوض / Micro refusé'); return; }
+    if(S.st!=='ringing'||S.acc) return; S.acc=1;
+    ringStop();
+    try{ $('vcSub').textContent='🎙️ اسمح بالميكروفون / Autorise le micro si demandé…'; var okb=document.querySelector('#vcBtns .ok'); if(okb){ okb.disabled=true; okb.style.opacity='.5'; } }catch(x){}
+    var r; try{ r=await getMediaT(S.video); }catch(e){ if(S.peer) tx(S.peer,{t:'decline'}); cleanup(micMsg(e),9000); return; }
     if(S.st!=='ringing'){ r.stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     ringStop(); clearTimeout(S.tmo); S.stream=r.stream; S.hasCam=r.video; $('vcLocal').srcObject=r.video?r.stream:null; S.st='connecting'; ui(); takeWL();
     tx(S.peer,{t:'accept'});
@@ -6999,6 +7024,7 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
   function onSig(o){
     if(!o||!o.i||o.to!==me()||o.from===me()) return;
     if(seen[o.i]) return; seen[o.i]=1; if(++seenN>3000){ seen={}; seenN=0; seen[o.i]=1; }
+    if(o.t==='nudge'){ try{ if(window.qMsgPollNow) window.qMsgPollNow(); }catch(e){} return; }
     if(o.t==='ring'){
       if(S.st!=='idle'){ if(o.sid!==S.sid) tx(o.from,{t:'busy',sid:o.sid},perm); return; }
       S.st='ringing'; S.role='callee'; S.peer=o.from; S.sid=o.sid; S.name=String(o.name||'').trim(); S.chan=perm; S.video=!!o.v;
