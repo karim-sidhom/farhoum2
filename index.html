@@ -7062,5 +7062,34 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 })();
 </script>
 
+
+<script>
+/* ===== 🎤 bouton micro : demande l'autorisation du micro (comme le bouton GPS) ===== */
+(function(){
+  var b=document.createElement('button'); b.id='micBtn'; b.type='button'; b.textContent='🎤'; b.title='تفعيل الميكروفون / Activer le micro';
+  var bar=document.getElementById('bar'), sat=document.getElementById('sat');
+  if(sat&&sat.parentNode) sat.parentNode.insertBefore(b,sat.nextSibling); else if(bar) bar.appendChild(b); else return;
+  var t=document.createElement('div');
+  t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));z-index:100002;background:#0d1a6eF2;color:#fff;border:1px solid #d4af37;border-radius:12px;padding:8px 14px;font:13px system-ui,sans-serif;max-width:calc(100vw - 32px);text-align:center;display:none;direction:rtl';
+  document.body.appendChild(t);
+  var tm; function say(m){ t.textContent=m; t.style.display='block'; clearTimeout(tm); tm=setTimeout(function(){ t.style.display='none'; },4500); }
+  function mark(ok){ b.style.background=ok?'#1fb35a':''; b.style.color=ok?'#fff':''; }
+  try{ if(navigator.permissions&&navigator.permissions.query) navigator.permissions.query({name:'microphone'}).then(function(p){ mark(p.state==='granted'); p.onchange=function(){ mark(p.state==='granted'); }; }).catch(function(){}); }catch(e){}
+  b.onclick=async function(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ say('⚠️ المتصفح لا يدعم الميكروفون (HTTPS؟) / Micro non disponible (HTTPS ?)'); return; }
+    try{
+      var st=await navigator.mediaDevices.getUserMedia({audio:true});
+      st.getTracks().forEach(function(x){ x.stop(); });
+      mark(true); say('✅ الميكروفون مفعّل / Micro activé');
+    }catch(e){
+      mark(false);
+      var n=(e&&e.name)||'';
+      if(n==='NotAllowedError') say('🚫 الميكروفون محظور: فعّله من إعدادات المتصفح للموقع / Micro bloqué : autorisez-le dans les réglages du navigateur pour ce site');
+      else if(n==='NotFoundError') say('⚠️ لا يوجد ميكروفون / Aucun micro trouvé');
+      else say('⚠️ '+(n||'خطأ / Erreur'));
+    }
+  };
+})();
+</script>
 </body>
 </html>
