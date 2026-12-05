@@ -6982,8 +6982,14 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 
   /* ---------- المُجيب / appelé ---------- */
   async function accept(){
-    var r; try{ r=await getMedia(S.video); }catch(e){ if(S.peer) tx(S.peer,{t:'decline'}); cleanup('⚠️ الميكروفون مرفوض / Micro refusé'); return; }
-    if(S.st!=='ringing'){ r.stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    if(S.st!=='ringing'||S.acc) return; S.acc=1;
+    ringStop(); try{ $('vcSub').textContent='⏳ …'; }catch(x){}
+    var r, late=false;
+    try{
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.RTCPeerConnection){ var ne=new Error('no-mediaDevices'); ne.name='NoMediaDevices (HTTPS ?)'; throw ne; }
+      r=await Promise.race([getMedia(S.video),new Promise(function(_,rej){ setTimeout(function(){ late=true; var te=new Error('timeout'); te.name='Timeout'; rej(te); },15000); })]);
+    }catch(e){ if(S.peer) tx(S.peer,{t:'decline'}); cleanup('⚠️ الميكروفون / Micro : '+((e&&e.name)||'erreur')); return; }
+    if(late||S.st!=='ringing'){ r.stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     ringStop(); clearTimeout(S.tmo); S.stream=r.stream; S.hasCam=r.video; $('vcLocal').srcObject=r.video?r.stream:null; S.st='connecting'; ui(); takeWL();
     tx(S.peer,{t:'accept'});
     S.tmo=setTimeout(function(){ if(S.st==='connecting'){ tx(S.peer,{t:'bye'}); cleanup('⚠️ تعذّر الربط / Liaison impossible'); } },25000);
