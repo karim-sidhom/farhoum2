@@ -5677,9 +5677,11 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     pairActPid=o.pid; pairAct.innerHTML='';
     var bc=document.createElement('button'); bc.type='button'; bc.style.background='#1fb35a'; bc.textContent='📞 اتصال / Appeler';
     bc.onclick=function(){ pairAct.style.display='none'; pairActPid=''; if(window.vcCall) window.vcCall(o.dev,o.name||'',pairName,shkDev); };
+    var bv=document.createElement('button'); bv.type='button'; bv.style.background='#2563eb'; bv.textContent='🎥 فيديو / Vidéo';
+    bv.onclick=function(){ pairAct.style.display='none'; pairActPid=''; if(window.vcCall) window.vcCall(o.dev,o.name||'',pairName,shkDev,true); };
     var bm=document.createElement('button'); bm.type='button'; bm.style.background='#e02424'; bm.textContent='✉️ Message';
     bm.onclick=function(){ pairAct.style.display='none'; pairActPid=''; window.qMsgOpen(o.dev,o.name||'',false); };
-    pairAct.appendChild(bc); pairAct.appendChild(bm); pairAct.style.display='flex'; pairBarPlace();
+    pairAct.appendChild(bc); pairAct.appendChild(bv); pairAct.appendChild(bm); pairAct.style.display='flex'; pairBarPlace();
   }
   function pairBarRender(){
     if(!pairCode||!pairList.length){ pairAct.style.display='none'; pairActPid=''; pairBar.style.display='none'; pairBar.innerHTML=''; pairBarKey=''; pairBarPlace(); return; }
