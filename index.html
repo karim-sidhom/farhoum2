@@ -7095,5 +7095,12 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 </script>
 
 <div id="vcVer" style="position:fixed;left:6px;bottom:calc(4px + env(safe-area-inset-bottom));z-index:100003;font:700 10px system-ui,sans-serif;color:#fff;background:#0d1a6eCC;border:1px solid #d4af37;border-radius:6px;padding:1px 5px;pointer-events:none;max-width:calc(100vw - 12px);white-space:normal;line-height:1.3">appels v6</div>
+<style>
+#msgFab{position:fixed;right:calc(10px + env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:1001;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:84px;padding:10px 14px;border-radius:20px;background:linear-gradient(160deg,#2fd179,#0f8f46);color:#fff;border:2px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.5);text-decoration:none;font:800 14px/1.1 system-ui,sans-serif;text-align:center;-webkit-tap-highlight-color:transparent}
+#msgFab svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#msgFab small{font:700 13px/1.1 system-ui,sans-serif;opacity:.95}
+#msgFab:active{transform:translateY(-50%) scale(.94)}
+</style>
+<a id="msgFab" href="https://farhoum3.kieda.online" aria-label="Messagerie"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Messages<small>رسائل</small></a>
 </body>
 </html>
