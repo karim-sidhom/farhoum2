@@ -5863,6 +5863,11 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
     inp.addEventListener('keydown',function(e){ if(e.key==='Enter') ok(); });
     nin.addEventListener('keydown',function(e){ if(e.key==='Enter') inp.focus(); });
     pairSt.style.cursor='pointer'; pairSt.title='تغيير الاسم / الرمز — Changer nom / code'; pairSt.onclick=openM;
+    /* nom + canal reçus de la messagerie (?name=…&code=…) → même nom, même canal */
+    try{ var u=new URLSearchParams(location.search), un=(u.get('name')||'').trim().slice(0,20), uc=pairClean(u.get('code')||u.get('canal')||'');
+      if(un) localStorage.setItem('pair_name',un); if(uc) localStorage.setItem('pair_code',uc);
+      if(un||uc){ u.delete('name'); u.delete('code'); u.delete('canal'); var r=u.toString(); history.replaceState(null,'',location.pathname+(r?'?'+r:'')+location.hash); }
+    }catch(e){}
     var sc='', sn='';
     try{ sc=localStorage.getItem('pair_code')||''; sn=localStorage.getItem('pair_name')||''; }catch(e){}
     nin.value=sn; inp.value=sc;
@@ -7101,6 +7106,12 @@ function dBuild(lat,lon,nom,ov,elev,pop,st){
 #msgFab small{font:700 13px/1.1 system-ui,sans-serif;opacity:.95}
 #msgFab:active{transform:translateY(-50%) scale(.94)}
 </style>
-<a id="msgFab" href="https://hateffarhoum.kieda.online" aria-label="Messagerie"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Messages<small>رسائل</small></a>
+<a id="msgFab" href="https://hateffarhoum.kieda.online" aria-label="Messagerie"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Messages<small>رسائل</small></a><script>
+/* Messages : transmet le même nom + le même canal à la messagerie */
+(function(){ var a=document.getElementById('msgFab'); if(!a) return; var base=a.getAttribute('href').split('?')[0].split('#')[0];
+  a.addEventListener('click',function(){ var n='',c=''; try{ n=localStorage.getItem('pair_name')||''; c=localStorage.getItem('pair_code')||''; }catch(e){}
+    var q=[]; if(n) q.push('name='+encodeURIComponent(n)); if(c) q.push('code='+encodeURIComponent(c)); a.href=base+(q.length?'?'+q.join('&'):''); });
+})();
+</script>
 </body>
 </html>
